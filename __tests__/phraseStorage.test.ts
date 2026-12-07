@@ -63,6 +63,7 @@ test('the phrase is written only to its own Keychain items', async () => {
   const seed = await readSeed('test');
   expect(seed).toBe(PHRASE);
   await release('proposal', {
+    caughtUp: async () => null,
     walletLive: () => true,
     hasGrant: () => true,
     nu7Paused: () => false,

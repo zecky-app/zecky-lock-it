@@ -7,6 +7,7 @@ import {
   paymentSavedError,
   SEED_MISSING,
   SEED_NOT_RELEASED,
+  SEND_PARTLY,
   SEND_PENDING,
   SEND_REJECTED,
   SERVER_CHANGED_SEND,
@@ -39,6 +40,11 @@ export interface ReleaseDeps {
   checkSecurityKey: () => Promise<unknown>;
   /** The phrase, after Face ID or the passcode; throws when cancelled. */
   readSeed: (reason: string) => Promise<string>;
+  /**
+   * Null when the wallet has checked every block up to the network's (within
+   * a few); otherwise the message. Asked right before signing.
+   */
+  caughtUp: () => Promise<string | null>;
   createTransfer: (
     seed: string,
     proposalBase64: string,
@@ -77,6 +83,10 @@ export async function release(
       throw new Error(SERVER_CHANGED_SEND);
     }
   }
+  // Send only when up to date (Mac 759b7cf): a payment priced while the
+  // wallet was behind can have expired before it is sent.
+  const behind = await d.caughtUp();
+  if (behind != null) throw new Error(behind);
   // Self-audit K1: the phrase comes out of the Secure Enclave only now,
   // after Face ID or the passcode, for this one payment.
   let seed: string;
@@ -96,10 +106,19 @@ export async function release(
     const code = (e as { code?: string })?.code;
     const message = d.nativeMessage(e);
     const ids = txIdsFrom(message);
-    if (code === 'SubmitPending' || code === 'SubmitRejected' || ids.length) {
+    if (
+      code === 'SubmitPending' ||
+      code === 'SubmitRejected' ||
+      code === 'SubmitPartlyRejected' ||
+      ids.length
+    ) {
       d.recordSent(ids, true);
       throw paymentSavedError(
-        code === 'SubmitRejected' ? SEND_REJECTED : SEND_PENDING,
+        code === 'SubmitPartlyRejected'
+          ? SEND_PARTLY
+          : code === 'SubmitRejected'
+          ? SEND_REJECTED
+          : SEND_PENDING,
         detailFrom(message),
       );
     }

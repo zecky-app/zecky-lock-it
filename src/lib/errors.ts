@@ -152,6 +152,13 @@ export const TOR_NOT_READY =
 export const OFFLINE_SEND = 'No internet connection. Nothing was sent.';
 export const SEND_PENDING =
   'It could not be delivered to the Zcash network yet. Zecky keeps trying by itself every few minutes while it is open. Keep Zecky open until Activity shows it sent, and do not send it again.';
+/**
+ * A payment of more than one step (TEX: first to a temporary address of this
+ * wallet, then on to the receiver) where an earlier step went out and a
+ * later one was refused (Lock it Mac 759b7cf).
+ */
+export const SEND_PARTLY =
+  'Only part of this payment went through: the first step was sent, the next was refused. Your Zcash is not lost: it is on a temporary address of this wallet. Zecky keeps trying the next step until it expires. Check Activity before sending again.';
 export const SEND_REJECTED =
   'The network has not accepted this payment yet. Zecky keeps trying for about 50 minutes. If it is still not accepted, it is cancelled and nothing leaves the lock. Do not send it again.';
 
@@ -178,3 +185,58 @@ export function isPaymentSaved(e: unknown): boolean {
 
 export const HOME_NODE_SEND =
   'Rock it cannot be reached on this connection. Use your home Wi-Fi or turn on Tailscale, or pick another server under Network. Nothing was sent.';
+
+// Tester bug, 22 Nov: iOS's own Keychain text ("The user name or passphrase
+// you entered is not correct.") reached the screen. Keychain and Face ID
+// failures arrive from react-native-keychain with the iOS status as `code`
+// (OSStatus or LAError); they are shown in plain words, never as iOS text.
+const KEYCHAIN_TEXT: Record<string, string> = {
+  '-25293':
+    'iOS did not accept Face ID or the passcode as protection for your recovery phrase.',
+  '-128': 'Face ID or the passcode was cancelled.',
+  '-2': 'Face ID or the passcode was cancelled.',
+  '-4': 'iOS interrupted Face ID or the passcode.',
+  '-9': 'iOS interrupted Face ID or the passcode.',
+  '-1': 'Face ID or the passcode did not succeed.',
+  '-3': 'Face ID or the passcode did not succeed.',
+  '-5': 'This iPhone has no passcode.',
+  '-6': 'Face ID is not available for Zecky on this iPhone.',
+  '-7': 'Face ID is not set up on this iPhone.',
+  '-8': 'Face ID is locked after too many tries. Unlock the iPhone with its passcode, then try again.',
+  '-25308': 'The iPhone locked while Zecky was saving.',
+  '-25299': 'An earlier copy is still on this iPhone.',
+  '-25300': 'iOS could not find what Zecky saved.',
+  '-25291': 'iOS could not reach its secure storage.',
+  '-34018': 'iOS could not reach its secure storage.',
+};
+
+/** Plain words for a Keychain or Face ID error, or null for other errors. */
+export function plainKeychainError(e: unknown): string | null {
+  const code = (e as { code?: unknown } | null)?.code;
+  if (typeof code !== 'string' && typeof code !== 'number') return null;
+  return KEYCHAIN_TEXT[String(code)] ?? null;
+}
+
+/**
+ * Saving a new or restored wallet failed: what happened in plain words,
+ * that nothing was saved, and that the same words still apply. Never the
+ * raw iOS text; an unknown iOS status keeps only its number, for support.
+ */
+export function walletSaveFailed(e: unknown, restoring = false): string {
+  const plain = plainKeychainError(e);
+  const code = (e as { code?: unknown } | null)?.code;
+  const known =
+    plain ??
+    (e instanceof Error && (e as { code?: unknown }).code === 'WALLET_EXISTS'
+      ? e.message
+      : null);
+  const first =
+    known ??
+    (typeof code === 'string' || typeof code === 'number'
+      ? `iOS could not save your recovery phrase (code ${String(code)}).`
+      : 'iOS could not save your recovery phrase.');
+  const words = restoring
+    ? 'Your words are still in the field.'
+    : 'Your 24 words stay the same, so your paper is still right.';
+  return `${first} Nothing was saved yet. ${words} Tap Try again.`;
+}

@@ -25,6 +25,7 @@ export const SETTINGS_KEYS = [
   'zecky.theme',
   'zecky.unit',
   'zecky.hideAmounts',
+  'zecky.facedown.on',
   'zecky.currency',
   'zecky.sent',
   'zecky.openWait',

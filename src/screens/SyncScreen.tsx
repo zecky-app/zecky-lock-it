@@ -165,8 +165,16 @@ export function SyncScreen({
   // The ring counts every block from the birthday to the network block, so
   // after a night closed it starts near the top instead of at zero. The
   // engine's own scanProgress only covers its current batch.
+  // The engine scans from its own start, which can lie before the birthday
+  // (a bundled checkpoint). Sending waits for all of it, so the ring and the
+  // map count from there ("Checked from block", as on Lock it Mac).
+  const scanStart =
+    overview?.scanStart != null && overview.scanStart > 0
+      ? Math.min(overview.scanStart, birthdayHeight)
+      : birthdayHeight;
+  const fromBirthday = scanStart === birthdayHeight;
   const share =
-    overview != null ? checkedShare(overview, birthdayHeight, tip) : null;
+    overview != null ? checkedShare(overview, scanStart, tip) : null;
   const progress =
     share != null ? ringPercent(share, synced) : synced ? 100 : null;
   const glided = useGlide(progress ?? 0);
@@ -181,11 +189,12 @@ export function SyncScreen({
     if (rate > 0) minutesLeft = Math.max(1, Math.round(behind / rate / 60));
   }
 
-  const span = tip - birthdayHeight;
+  const span = tip - scanStart;
   const gaps =
-    overview != null && tip > 0
-      ? unscannedSegments(overview, birthdayHeight, tip)
-      : [];
+    overview != null && tip > 0 ? unscannedSegments(overview, scanStart, tip) : [];
+  const since = fromBirthday
+    ? 'since the wallet birthday'
+    : `from block ${n(scanStart)}`;
 
   return (
     <Modal
@@ -221,12 +230,12 @@ export function SyncScreen({
             {progress == null
               ? 'Waiting for the network block'
               : synced
-              ? 'Every block since the wallet birthday'
+              ? `Every block ${since}`
               : behind != null && behind > 0
-              ? `Of all blocks since the wallet birthday. Catching up ${n(
-                  behind,
-                )} new ${behind === 1 ? 'block' : 'blocks'}.`
-              : 'Of all blocks since the wallet birthday'}
+              ? `Of all blocks ${since}. Catching up ${n(behind)} new ${
+                  behind === 1 ? 'block' : 'blocks'
+                }.`
+              : `Of all blocks ${since}`}
           </Text>
 
           <Text style={styles.section}>Blocks</Text>
@@ -251,8 +260,11 @@ export function SyncScreen({
             <Line
               label="Wallet birthday"
               value={`Block ${n(birthdayHeight)}`}
-              last
+              last={fromBirthday}
             />
+            {!fromBirthday && (
+              <Line label="Checked from" value={`Block ${n(scanStart)}`} last />
+            )}
           </View>
 
           <Text style={styles.section}>Checked so far</Text>
@@ -283,7 +295,7 @@ export function SyncScreen({
                 ))}
             </View>
             <View style={styles.mapEnds}>
-              <Text style={styles.mapEnd}>{n(birthdayHeight)}</Text>
+              <Text style={styles.mapEnd}>{n(scanStart)}</Text>
               <Text style={styles.mapEnd}>{tip > 0 ? n(tip) : '…'}</Text>
             </View>
             <Text style={styles.mapNote}>

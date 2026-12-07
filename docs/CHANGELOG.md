@@ -2,6 +2,67 @@
 
 What changed in each version, in plain words. Newest first.
 
+## 0.0.19 (27), next build (not released yet)
+- NU8 safety net: when the server reports the NU8 upgrade (branch ID
+  0x42E13092) and the engine still knows NU7 as its newest, syncing and
+  receiving go on instead of stopping, and sending and locking in wait for a
+  Zecky update with a plain message. Any other unexpected branch ID still
+  stops syncing, as before. Prepares for Zcash Labs' NU8 wallet guidance
+  (Dec 2026); the full Phase 1 (sending after NU8 without an update) needs a
+  new engine. Covered by tests on the app side; the engine side cannot be
+  tried until a server reports NU8.
+- Faster start for new and restored wallets: for a birthday past the
+  newest built-in checkpoint (3,550,000), the engine now starts from the
+  server's chain state at the block before the birthday instead of the
+  checkpoint (same idea as Lock it Mac 1aba422; library unchanged, Swift in
+  our patch). A wallet created today no longer scans ~90,000 blocks from
+  early November first, and sending no longer waits for them. On any
+  problem the checkpoint is used, as before. Not yet tried on a phone.
+- Back from the background, the next sync starts at once instead of on the
+  engine's 10-30 second timer (patch: syncNow). Not yet tried on a phone.
+- Sync page: counts from where scanning really starts, with "Checked from
+  block" when that is before the wallet birthday (as on Lock it Mac).
+- A payment whose first step went out and whose next step was refused (TEX)
+  now says so, instead of "nothing leaves the lock" (as Lock it Mac 759b7cf).
+- Send and lock in only when up to date (as Lock it Mac 759b7cf): nothing
+  is priced, signed or locked in until the wallet has checked every block up
+  to within 3 of the network's, asked fresh from the server (over Tor when
+  it is on) right before pricing and again right before signing. On Lock it
+  Mac a payment priced while about 1,000 blocks behind had expired before it
+  went out. Send says "Lock it is still catching up (block X of Y)".
+
+## 0.0.19 (26), November 22, 2026
+- Bug fix (tester, 22 Nov): on an iPhone without Face ID set up, saving a
+  new or restored wallet failed at once with iOS's own text "The user name
+  or passphrase you entered is not correct." (errSecAuthFailed, -25293).
+  iOS will not add an item whose rule names Face ID while no Face ID is set
+  up, even with "or passcode". The phrase is now guarded by the passcode
+  alone on such iPhones (Face ID or passcode where Face ID is set up, as
+  before; wallets saved earlier keep their rule). Welcome says once that
+  Lock it will ask for the passcode. Without any passcode, Create and
+  Restore explain how to set one and do not start. If saving fails, the
+  same words stay on screen with "Nothing was saved yet" and Try again,
+  instead of a silent return to Welcome. Keychain and Face ID errors are
+  shown in plain words. Covered by tests; to be confirmed by the tester on
+  an iPhone without Face ID.
+- Flip to hide: turn the phone face down and back, and the main screen's
+  amounts hide; do it again and they return. It works exactly like the
+  eye (same saved Hide amounts), and Settings › Display has a switch for
+  it, on by default. The motion sensor runs only while the main screen is
+  open; only "down" or "up" reaches the app, nothing is stored or sent, and
+  iOS asks no permission. Erase turns it back on. Same feature as Zecky
+  Flip it (Pocket) build 77; keep the two alike. Idea from Vizor.
+- Add server: when the name field holds an address and the address field
+  holds a plain word or nothing, a quiet line asks "Did you swap name and
+  address?" with Swap them, which puts each in the other's field.
+- When the wallet server does not answer at all at start, Home no longer
+  says "Connecting…" for ever. After a minute (two with Tor), the status
+  line says "Server not answering", Home names the server, says Zecky keeps
+  trying and that your Zcash is safe, and offers Choose another server. The
+  Sync page lists it under Recent problems. No extra network requests.
+  Covered by tests; not yet seen on a phone, because a server that cannot
+  be reached cannot be added in the first place.
+
 ## 0.0.19 (25), November 14, 2026
 - Home: when a new block arrives, "BLOCK 3,551,234" shows inside the ring
   for a few seconds and one short gold light runs once around it (about

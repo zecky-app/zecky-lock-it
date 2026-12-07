@@ -38,8 +38,11 @@ import {
   nodeKind,
   NodeKind,
   nodeLabel,
+  serverLabel,
   useServer,
 } from '../lib/server';
+import { startStalled } from '../lib/startStall';
+import { recordSyncProblem } from '../lib/syncProblems';
 import { txKind } from '../lib/transactions';
 import {
   daysSince,
@@ -74,6 +77,11 @@ import { HoldingScreen } from './HoldingScreen';
 import { ReceiveScreen } from './ReceiveScreen';
 import { SendScreen } from './SendScreen';
 import { SettingsScreen } from './SettingsScreen';
+import {
+  loadFaceDownOn,
+  saveFaceDownOn,
+  useFaceDownFlip,
+} from '../lib/faceDown';
 import { usePhraseUnconfirmed } from '../lib/phraseCheck';
 import { TransactionScreen } from './TransactionScreen';
 
@@ -152,6 +160,14 @@ export function HomeScreen({ wallet, isNew, locked, onErased }: Props) {
   const [sending, setSending] = useState(false);
   const [unit, setUnit] = useState<Unit>(loadUnit);
   const [hidden, setHidden] = useState<boolean>(loadHidden);
+  // Flip to hide: face down and back switches the amounts, like the eye.
+  const [faceDownOn, setFaceDownOn] = useState<boolean>(loadFaceDownOn);
+  useFaceDownFlip(faceDownOn, () => {
+    setHidden(h => {
+      saveHidden(!h);
+      return !h;
+    });
+  });
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsStart, setSettingsStart] = useState<
     | 'server'
@@ -354,6 +370,10 @@ export function HomeScreen({ wallet, isNew, locked, onErased }: Props) {
   const toggleHidden = () => {
     setHidden(!hidden);
     saveHidden(!hidden);
+  };
+  const toggleFaceDown = () => {
+    setFaceDownOn(!faceDownOn);
+    saveFaceDownOn(!faceDownOn);
   };
 
   // Zcash on the public address is not locked yet: one quiet line on
@@ -634,10 +654,48 @@ export function HomeScreen({ wallet, isNew, locked, onErased }: Props) {
     };
   }, [lockOpen, sending]);
 
+  // A start that gets no answer at all from the server (li-t16): after a
+  // minute (two over Tor) Home says so instead of "Connecting…" for ever.
+  const startedAt = useRef(Date.now());
+  const [stalled, setStalled] = useState(false);
+  useEffect(() => {
+    if (state.status !== 'STARTING') {
+      startedAt.current = Date.now();
+      setStalled(false);
+      return;
+    }
+    const check = () =>
+      setStalled(
+        startStalled(
+          {
+            status: state.status,
+            networkHeight: state.networkHeight,
+            online: network.online,
+            since: startedAt.current,
+            tor: torWanted,
+          },
+          Date.now(),
+        ),
+      );
+    check();
+    const timer = setInterval(check, 5_000);
+    return () => clearInterval(timer);
+  }, [state.status, state.networkHeight, network.online, torWanted]);
+  useEffect(() => {
+    if (stalled) recordSyncProblem('The wallet server did not answer.');
+  }, [stalled]);
+  // Another server or Tor setting starts over: a fresh minute.
+  useEffect(() => {
+    startedAt.current = Date.now();
+    setStalled(false);
+  }, [server.host, server.port, torWanted]);
+
   const statusText = !network.online
     ? 'No internet connection'
     : cutOff
     ? 'Rock it not reachable: not on home Wi-Fi or Tailscale'
+    : stalled
+    ? 'Server not answering'
     : statusLine(shownStatus, state.scanProgress, nodeKind(server));
 
   return (
@@ -884,6 +942,26 @@ export function HomeScreen({ wallet, isNew, locked, onErased }: Props) {
             {state.error}
           </Text>
         )}
+        {stalled && !cutOff && (
+          <>
+            <Text style={[styles.calmError, styles.center]}>
+              {`The wallet server (${serverLabel(
+                server,
+              )}) is not answering. Zecky keeps trying; your Zcash is safe either way.`}
+            </Text>
+            <Pressable
+              accessibilityRole="button"
+              hitSlop={10}
+              onPress={() => {
+                setSettingsStart('server');
+                setSettingsOpen(true);
+              }}
+              style={styles.needRow}
+            >
+              <Text style={styles.needText}>Choose another server ›</Text>
+            </Pressable>
+          </>
+        )}
         {state.startFailed && (
           <Pressable
             accessibilityRole="button"
@@ -997,6 +1075,8 @@ export function HomeScreen({ wallet, isNew, locked, onErased }: Props) {
         onToggleUnit={toggleUnit}
         hidden={hidden}
         onToggleHidden={toggleHidden}
+        faceDownOn={faceDownOn}
+        onToggleFaceDown={toggleFaceDown}
         currency={currency}
         onChooseCurrency={chooseCurrency}
         birthdayHeight={wallet.birthdayHeight}

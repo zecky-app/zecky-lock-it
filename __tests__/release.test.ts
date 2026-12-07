@@ -48,6 +48,7 @@ function deps(over: Partial<ReleaseDeps> = {}) {
       calls.push('transfer');
       return 'txid1';
     },
+    caughtUp: async () => null,
     recordSent: (ids, waiting) => sent.push({ ids, waiting }),
     nativeMessage: e => String((e as Error)?.message ?? e),
     ...over,
@@ -164,4 +165,18 @@ test('a plain engine failure records nothing', async () => {
   });
   await expect(release('p', d)).rejects.toThrow();
   expect(sent).toEqual([]);
+});
+
+test('a payment where one step went out and the next was refused never says nothing was sent', async () => {
+  const { d, sent } = deps({
+    createTransfer: async () => {
+      throw Object.assign(new Error('txids:bb code -25: expired'), {
+        code: 'SubmitPartlyRejected',
+      });
+    },
+  });
+  const error = await release('p', d).catch(e => e);
+  expect(sent).toEqual([{ ids: ['bb'], waiting: true }]);
+  expect(String(error.message)).toMatch(/Only part of this payment went through/);
+  expect(String(error.message)).not.toMatch(/nothing (was sent|leaves)/i);
 });

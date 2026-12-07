@@ -9,8 +9,10 @@ jest.mock('react-native-keychain', () => ({
   ACCESS_CONTROL: {
     USER_PRESENCE: 'UserPresence',
     BIOMETRY_ANY_OR_DEVICE_PASSCODE: 'BiometryAnyOrDevicePasscode',
+    DEVICE_PASSCODE: 'DevicePasscode',
   },
   isPasscodeAuthAvailable: jest.fn(async () => mockPasscode),
+  getSupportedBiometryType: jest.fn(async () => 'FaceID'),
   hasGenericPassword: jest.fn(async () => false),
   resetGenericPassword: jest.fn(async () => true),
   setGenericPassword: jest.fn(

@@ -107,3 +107,19 @@ test('a home-node address with leading zeros is not private (C-27)', () => {
   expect(isHomeNode({ host: '10.0.0.1', port: 443 })).toBe(true);
   expect(isHomeNode({ host: '192.168.0.10', port: 443 })).toBe(true);
 });
+
+describe('looksSwapped (Add server)', () => {
+  const { looksSwapped } = require('../src/lib/server');
+  it('an address in the name field and a word or nothing in the address field', () => {
+    expect(looksSwapped('192.168.1.20:8137', 'Rock it')).toBe(true);
+    expect(looksSwapped('zec.example.com', '')).toBe(true);
+  });
+  it('the right way round, or two names, is not swapped', () => {
+    expect(looksSwapped('Rock it at home', '192.168.1.20:8137')).toBe(false);
+    expect(looksSwapped('Home', 'Rockit')).toBe(false);
+    expect(looksSwapped('', '')).toBe(false);
+  });
+  it('an address in both fields is left alone', () => {
+    expect(looksSwapped('zec.example.com', 'zec.example.org:443')).toBe(false);
+  });
+});

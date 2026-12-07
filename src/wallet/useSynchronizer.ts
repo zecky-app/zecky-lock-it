@@ -1,6 +1,6 @@
 import { recordSyncProblem } from '../lib/syncProblems';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { NativeModules } from 'react-native';
+import { AppState, NativeModules } from 'react-native';
 import { makeSynchronizer, Synchronizer, Tools } from 'react-native-zcash';
 import type {
   InitializerConfig,
@@ -34,6 +34,12 @@ import { mergeTransactions } from '../lib/transactions';
 import { nu7Pauses, setEngineKnowsNu7 } from '../lib/upgrades';
 import { hasReleaseGrant } from '../lib/releaseGrant';
 import { release } from './release';
+import {
+  CaughtUpAction,
+  caughtUpProblem,
+  caughtUpUnknown,
+  upgradeAhead,
+} from '../lib/caughtUp';
 import { amountInRequest } from '../lib/paymentUri';
 import {
   hasFirstStartSeed,
@@ -130,6 +136,49 @@ export interface Wallet extends WalletState {
   shieldFunds: () => Promise<string>;
   /** Starts the wallet again after it failed to start (audit C-49). */
   retryStart: () => void;
+  /**
+   * Throws a plain message unless the wallet has checked every block up to
+   * the network's (within a few). Asked before pricing a payment.
+   */
+  checkCaughtUp: (action: CaughtUpAction) => Promise<void>;
+}
+
+/**
+ * Null when up to date; otherwise the message. Asks the network's height
+ * fresh (over Tor when it is on) and the engine's fully checked height.
+ */
+async function caughtUpNow(action: CaughtUpAction): Promise<string | null> {
+  const native = NativeModules.RNZcash;
+  // NU8 safety net: the engine keeps syncing past an upgrade it does not
+  // know (only NU8), but nothing may be built under the old rules.
+  if (typeof native?.networkUpgradeAhead === 'function') {
+    try {
+      if ((await native.networkUpgradeAhead()) === true) {
+        return upgradeAhead(action);
+      }
+    } catch {
+      return caughtUpUnknown(action);
+    }
+  }
+  if (
+    typeof native?.getLatestNetworkHeight !== 'function' ||
+    typeof native?.getScanOverview !== 'function'
+  ) {
+    return caughtUpUnknown(action);
+  }
+  try {
+    const [network, overview] = await Promise.all([
+      native.getLatestNetworkHeight(WALLET_ALIAS),
+      native.getScanOverview(WALLET_ALIAS),
+    ]);
+    return caughtUpProblem(
+      Number(network) || 0,
+      Number(overview?.fullyScanned) || 0,
+      action,
+    );
+  } catch {
+    return caughtUpUnknown(action);
+  }
 }
 
 // Starts and stops run strictly one after another, app-wide.
@@ -559,6 +608,22 @@ export function useSynchronizer(wallet: WalletKeys, isNew: boolean): Wallet {
     wallet.birthdayHeight,
   ]);
 
+  // Back from the background: start the next sync now instead of waiting
+  // for the engine's 10 to 30 second timer (sync report, 24 Nov). iOS
+  // suspends Zecky while it is away, so a day's blocks are all still to do.
+  useEffect(() => {
+    let last = AppState.currentState;
+    const sub = AppState.addEventListener('change', next => {
+      const back = next === 'active' && last !== 'active';
+      last = next;
+      const native = NativeModules.RNZcash;
+      if (back && live.current != null && typeof native?.syncNow === 'function') {
+        native.syncNow(WALLET_ALIAS).catch(() => {});
+      }
+    });
+    return () => sub.remove();
+  }, []);
+
   // Follow the Tor switch in Settings while the wallet is running.
   const torWanted = useTorWanted();
   useEffect(() => {
@@ -573,6 +638,12 @@ export function useSynchronizer(wallet: WalletKeys, isNew: boolean): Wallet {
     } catch (e) {
       throw new Error(friendlyError(nativeMessage(e)));
     }
+  }, []);
+
+  const checkCaughtUp = useCallback<Wallet['checkCaughtUp']>(async action => {
+    if (live.current == null) throw new Error('The wallet is still starting');
+    const behind = await caughtUpNow(action);
+    if (behind != null) throw new Error(behind);
   }, []);
 
   const spendable = state.spendableZatoshi;
@@ -657,6 +728,7 @@ export function useSynchronizer(wallet: WalletKeys, isNew: boolean): Wallet {
             (await loadSecurityKeyState()).keys.length > 0,
           checkSecurityKey,
           readSeed,
+          caughtUp: () => caughtUpNow('send'),
           createTransfer: (seed, proposal) => {
             if (live.current == null) {
               return Promise.reject(new Error('The wallet is still starting'));
@@ -710,6 +782,8 @@ export function useSynchronizer(wallet: WalletKeys, isNew: boolean): Wallet {
         if (torBlocksRelease(getTorWanted(), torStatus.current)) {
           throw new Error(TOR_NOT_READY);
         }
+        const behind = await caughtUpNow('lockIn');
+        if (behind != null) throw new Error(behind);
         let seed: string;
         try {
           seed = await readSeed('Lock in your Zcash');
@@ -738,6 +812,7 @@ export function useSynchronizer(wallet: WalletKeys, isNew: boolean): Wallet {
     retryStart,
     proposeTransfer,
     proposeMax,
+    checkCaughtUp,
     sendProposal,
     newShieldedAddress,
     addressUsage,

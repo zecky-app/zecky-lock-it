@@ -9,10 +9,18 @@ interface Props {
   onRestore: () => void;
   busy: boolean;
   error: string | null;
+  /** Said once: no Face ID here, so Lock it will ask for the passcode. */
+  note?: string | null;
 }
 
 /** The first screen: the lock, the name, and the two ways in. */
-export function WelcomeScreen({ onCreate, onRestore, busy, error }: Props) {
+export function WelcomeScreen({
+  onCreate,
+  onRestore,
+  busy,
+  error,
+  note,
+}: Props) {
   const styles = useStyles();
   const fade = useRef(new Animated.Value(0)).current;
   useEffect(() => {
@@ -37,6 +45,9 @@ export function WelcomeScreen({ onCreate, onRestore, busy, error }: Props) {
         <Text style={styles.tagline}>Private savings, held by you alone.</Text>
       </View>
       {error != null && <Text style={styles.error}>{error}</Text>}
+      {note != null && error == null && (
+        <Text style={styles.note}>{note}</Text>
+      )}
       <Button label="Create a wallet" onPress={onCreate} busy={busy} />
       <View style={styles.gap} />
       <Button
@@ -92,6 +103,14 @@ const useStyles = makeStyles(colors => ({
     fontFamily: fonts.sans,
     fontSize: 14,
     color: colors.danger,
+    marginBottom: space.md,
+    textAlign: 'center',
+  },
+  note: {
+    fontFamily: fonts.sans,
+    fontSize: 14,
+    lineHeight: 20,
+    color: colors.textMuted,
     marginBottom: space.md,
     textAlign: 'center',
   },

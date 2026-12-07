@@ -37,6 +37,12 @@ export function clearSyncProblems(): void {
 }
 
 export interface ScanOverview {
+  /**
+   * Where scanning really starts. Usually the bundled checkpoint at or below
+   * the wallet birthday (older builds, and when the server could not give
+   * the exact state); missing from builds before 27.
+   */
+  scanStart?: number | null;
   fullyScanned: number | null;
   maxScanned: number | null;
   /** [first, end) block ranges still to scan, with the engine's priority. */

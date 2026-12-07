@@ -2,6 +2,7 @@ import * as Keychain from 'react-native-keychain';
 import { entropyToMnemonic, validateMnemonic } from '@scure/bip39';
 import { wordlist } from '@scure/bip39/wordlists/english.js';
 import { secureEntropy } from './entropy';
+import { deviceProtection } from '../lib/deviceProtection';
 
 // Two Keychain items (self-audit K1, after the DarkSword iOS exploit):
 //
@@ -93,11 +94,7 @@ export function isValidMnemonic(phrase: string): boolean {
 }
 
 async function passcodeSet(): Promise<boolean> {
-  try {
-    return await Keychain.isPasscodeAuthAvailable();
-  } catch {
-    return false;
-  }
+  return (await deviceProtection()) !== 'none';
 }
 
 /** Whether an item exists, without any prompt (also for guarded items). */
@@ -105,16 +102,25 @@ async function exists(service: string): Promise<boolean> {
   return (await Keychain.hasGenericPassword({ service })) === true;
 }
 
-/** Writes the phrase, guarded when the iPhone has a passcode. */
+/**
+ * Writes the phrase, guarded when the iPhone has a passcode: Face ID or the
+ * passcode where Face ID is set up, the passcode alone where it is not.
+ * iOS refuses a Face ID rule while no Face ID is set up (errSecAuthFailed,
+ * tester bug 22 Nov), so the rule follows what this iPhone has. Items saved
+ * earlier keep their rule; reading them is unchanged.
+ */
 async function writeSeed(mnemonic: string): Promise<boolean> {
-  const guarded = await passcodeSet();
+  const protection = await deviceProtection();
+  const guarded = protection !== 'none';
   const result = await Keychain.setGenericPassword('seed', mnemonic, {
     service: SEED,
     ...(guarded
       ? {
           accessible: Keychain.ACCESSIBLE.WHEN_PASSCODE_SET_THIS_DEVICE_ONLY,
           accessControl:
-            Keychain.ACCESS_CONTROL.BIOMETRY_ANY_OR_DEVICE_PASSCODE,
+            protection === 'biometry'
+              ? Keychain.ACCESS_CONTROL.BIOMETRY_ANY_OR_DEVICE_PASSCODE
+              : Keychain.ACCESS_CONTROL.DEVICE_PASSCODE,
         }
       : { accessible: Keychain.ACCESSIBLE.WHEN_UNLOCKED_THIS_DEVICE_ONLY }),
   });

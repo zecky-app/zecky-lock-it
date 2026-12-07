@@ -3,9 +3,16 @@
 // setGenericPassword deletes the service's item before adding the new one,
 // a guarded read can be cancelled (rejects), hasGenericPassword never
 // prompts.
-type Item = { username: string; password: string; guarded: boolean };
+type Item = {
+  username: string;
+  password: string;
+  guarded: boolean;
+  rule?: string;
+};
 let mockStore: Record<string, Item> = {};
 let mockPasscode = true;
+// Face ID set up and allowed for Zecky (false: passcode only).
+let mockBiometry = true;
 let mockCancelGuardedRead = false;
 let mockFailAddFor: string | null = null;
 jest.mock('react-native-keychain', () => ({
@@ -13,8 +20,13 @@ jest.mock('react-native-keychain', () => ({
     WHEN_UNLOCKED_THIS_DEVICE_ONLY: 'WhenUnlockedThisDeviceOnly',
     WHEN_PASSCODE_SET_THIS_DEVICE_ONLY: 'WhenPasscodeSetThisDeviceOnly',
   },
-  ACCESS_CONTROL: { BIOMETRY_ANY_OR_DEVICE_PASSCODE: 'Biometry' },
+  ACCESS_CONTROL: {
+    BIOMETRY_ANY_OR_DEVICE_PASSCODE: 'Biometry',
+    DEVICE_PASSCODE: 'Passcode',
+  },
   isPasscodeAuthAvailable: async () => mockPasscode,
+  getSupportedBiometryType: async () =>
+    mockPasscode && mockBiometry ? 'FaceID' : null,
   hasGenericPassword: async (o: { service: string }) => o.service in mockStore,
   setGenericPassword: async (
     username: string,
@@ -23,10 +35,19 @@ jest.mock('react-native-keychain', () => ({
   ) => {
     delete mockStore[o.service];
     if (mockFailAddFor === o.service) throw new Error('errSecParam');
+    // What iOS does (tester bug 22 Nov): a rule naming Face ID cannot be
+    // added while no Face ID is set up, "or passcode" or not.
+    if (o.accessControl === 'Biometry' && !mockBiometry) {
+      throw Object.assign(
+        new Error('The user name or passphrase you entered is not correct.'),
+        { code: '-25293' },
+      );
+    }
     mockStore[o.service] = {
       username,
       password,
       guarded: o.accessControl != null,
+      rule: o.accessControl,
     };
     return { service: o.service };
   },
@@ -69,6 +90,7 @@ const words = 'twelve words of test phrase';
 beforeEach(() => {
   mockStore = {};
   mockPasscode = true;
+  mockBiometry = true;
   mockCancelGuardedRead = false;
   mockFailAddFor = null;
 });
@@ -144,4 +166,60 @@ test('without a passcode the move is read back too, without a prompt (C-08)', as
   expect(keys?.guarded).toBe(false);
   expect(mockStore[SEED].password).toBe(words);
   expect(mockStore[OLD]).toBeUndefined();
+});
+
+// Tester bug, 22 Nov: saving failed at once on an iPhone without Face ID.
+describe('the access rule follows what the iPhone has', () => {
+  test('Face ID set up: Face ID or the passcode, as before', async () => {
+    const keys = await saveWallet({ mnemonic: words, birthdayHeight: 1 }, 'u');
+    expect(keys.guarded).toBe(true);
+    expect(mockStore[SEED].rule).toBe('Biometry');
+  });
+
+  test('a passcode but no Face ID: guarded by the passcode, no error', async () => {
+    mockBiometry = false;
+    const keys = await saveWallet({ mnemonic: words, birthdayHeight: 1 }, 'u');
+    expect(keys.guarded).toBe(true);
+    expect(mockStore[SEED].rule).toBe('Passcode');
+    expect(await readSeed('Show')).toBe(words);
+  });
+
+  test('no passcode at all: stored on this iPhone only, unguarded', async () => {
+    mockPasscode = false;
+    const keys = await saveWallet({ mnemonic: words, birthdayHeight: 1 }, 'u');
+    expect(keys.guarded).toBe(false);
+    expect(mockStore[SEED].rule).toBeUndefined();
+  });
+
+  test('a phrase saved with Face ID keeps its rule and still reads', async () => {
+    await saveWallet({ mnemonic: words, birthdayHeight: 1 }, 'u');
+    mockBiometry = false; // Face ID removed later
+    expect(mockStore[SEED].rule).toBe('Biometry');
+    expect(await readSeed('Show')).toBe(words);
+  });
+
+  test('moving an old phrase works without Face ID too', async () => {
+    mockBiometry = false;
+    mockStore[OLD] = { username: '7', password: words, guarded: false };
+    const keys = await migrateOldWallet(async () => 'uview1m');
+    expect(keys?.guarded).toBe(true);
+    expect(mockStore[SEED].rule).toBe('Passcode');
+    expect(OLD in mockStore).toBe(false);
+  });
+});
+
+test('a guarded phrase left by an earlier install does not block saving', async () => {
+  // freshInstall.ts normally removes it first; even if it did not, the
+  // Keychain library deletes the item before adding the new one, and a
+  // delete needs no Face ID, so it cannot cause errSecAuthFailed.
+  mockBiometry = false;
+  mockStore[SEED] = {
+    username: 'seed',
+    password: 'old words',
+    guarded: true,
+    rule: 'Biometry',
+  };
+  await saveWallet({ mnemonic: words, birthdayHeight: 1 }, 'u');
+  expect(mockStore[SEED].password).toBe(words);
+  expect(mockStore[SEED].rule).toBe('Passcode');
 });

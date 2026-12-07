@@ -26,9 +26,12 @@ const TIPS: [string, string][] = [
 export function PhraseConfirmed({
   onDone,
   busy = false,
+  error = null,
 }: {
   onDone: () => void;
   busy?: boolean;
+  /** Saving the wallet failed: shown above the button, which says Try again. */
+  error?: string | null;
 }) {
   const styles = useStyles();
   return (
@@ -45,7 +48,12 @@ export function PhraseConfirmed({
         </View>
       ))}
       <View style={styles.action}>
-        <Button label="Done" onPress={onDone} busy={busy} />
+        {error != null && <Text style={styles.error}>{error}</Text>}
+        <Button
+          label={error != null ? 'Try again' : 'Done'}
+          onPress={onDone}
+          busy={busy}
+        />
       </View>
     </View>
   );
@@ -80,4 +88,11 @@ const useStyles = makeStyles(colors => ({
     color: colors.textMuted,
   },
   action: { marginTop: space.md },
+  error: {
+    fontFamily: fonts.sans,
+    fontSize: 14,
+    lineHeight: 20,
+    color: colors.danger,
+    marginBottom: space.md,
+  },
 }));

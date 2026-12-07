@@ -3,7 +3,16 @@ import { AppState, StatusBar } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { Tools } from 'react-native-zcash';
 import { asksAt, useAskWhen } from './src/lib/askWhen';
-import { describeError } from './src/lib/errors';
+import {
+  describeError,
+  plainKeychainError,
+  walletSaveFailed,
+} from './src/lib/errors';
+import {
+  deviceProtection,
+  NO_PASSCODE,
+  PASSCODE_ONLY,
+} from './src/lib/deviceProtection';
 import { clearIfFreshInstall } from './src/lib/freshInstall';
 import { resetAllSettings } from './src/lib/resetSettings';
 import { getServer } from './src/lib/server';
@@ -88,7 +97,7 @@ async function loadKeys(): Promise<WalletKeys | null> {
 }
 
 function describe(e: unknown): string {
-  return e instanceof Error ? e.message : String(e);
+  return plainKeychainError(e) ?? (e instanceof Error ? e.message : String(e));
 }
 
 function App() {
@@ -171,10 +180,33 @@ function App() {
   const showTerms =
     !termsOk && stage.name !== 'loading' && stage.name !== 'error';
 
+  // Tester bug, 22 Nov: Create and Restore first check what can guard the
+  // phrase. No passcode: say so and do not start. A passcode but no Face
+  // ID: say once, on Welcome, that Lock it will ask for the passcode.
+  const [protectionNote, setProtectionNote] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  useEffect(() => {
+    if (stage.name !== 'welcome') return;
+    let live = true;
+    deviceProtection().then(p => {
+      if (live) setProtectionNote(p === 'passcode' ? PASSCODE_ONLY : null);
+    });
+    return () => {
+      live = false;
+    };
+  }, [stage.name]);
+  const passcodeReady = useCallback(async (): Promise<boolean> => {
+    if ((await deviceProtection()) !== 'none') return true;
+    setError(NO_PASSCODE);
+    return false;
+  }, []);
+
   const create = useCallback(async () => {
     setBusy(true);
     setError(null);
+    setSaveError(null);
     try {
+      if (!(await passcodeReady())) return;
       // A new wallet only needs to scan from the current chain tip.
       const birthdayHeight = await Tools.getBirthdayHeight(
         getServer().host,
@@ -189,12 +221,26 @@ function App() {
     } finally {
       setBusy(false);
     }
-  }, []);
+  }, [passcodeReady]);
+
+  const restore = useCallback(async () => {
+    setError(null);
+    setSaveError(null);
+    if (await passcodeReady()) setStage({ name: 'restore' });
+  }, [passcodeReady]);
 
   const adopt = useCallback(async (wallet: StoredWallet, isNew: boolean) => {
     setBusy(true);
     setError(null);
+    setSaveError(null);
     try {
+      if ((await deviceProtection()) === 'none') {
+        // The passcode was turned off after Create or Restore started.
+        setSaveError(
+          `${NO_PASSCODE} Nothing was saved yet; your words stay the same.`,
+        );
+        return;
+      }
       const keys = await saveWallet(wallet, await deriveUfvk(wallet.mnemonic));
       // The engine needs the phrase once to set up the account. It is
       // handed over once, outside React state (C-04); every later start
@@ -202,9 +248,10 @@ function App() {
       stashFirstStartSeed(wallet.mnemonic);
       setStage({ name: 'home', wallet: keys, isNew });
     } catch (e) {
+      // Never back to Welcome: the same words stay on screen with Try
+      // again, and nothing was saved (saveWallet removes a half write).
       dropFirstStartSeed();
-      setError(describe(e));
-      setStage({ name: 'welcome' });
+      setSaveError(walletSaveFailed(e, !isNew));
     } finally {
       setBusy(false);
     }
@@ -221,12 +268,10 @@ function App() {
         {stage.name === 'welcome' && (
           <WelcomeScreen
             onCreate={create}
-            onRestore={() => {
-              setError(null);
-              setStage({ name: 'restore' });
-            }}
+            onRestore={restore}
             busy={busy}
             error={error}
+            note={protectionNote}
           />
         )}
         {stage.name === 'backup' && (
@@ -250,15 +295,23 @@ function App() {
               setPhraseUnconfirmed(true);
               adopt(stage.wallet, true);
             }}
-            onBack={() => setStage({ name: 'backup', wallet: stage.wallet })}
+            onBack={() => {
+              setSaveError(null);
+              setStage({ name: 'backup', wallet: stage.wallet });
+            }}
             busy={busy}
+            error={saveError}
           />
         )}
         {stage.name === 'restore' && (
           <RestoreScreen
             onRestore={wallet => adopt(wallet, false)}
-            onBack={() => setStage({ name: 'welcome' })}
+            onBack={() => {
+              setSaveError(null);
+              setStage({ name: 'welcome' });
+            }}
             busy={busy}
+            saveError={saveError}
           />
         )}
         {stage.name === 'home' && (

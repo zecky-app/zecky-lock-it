@@ -292,6 +292,8 @@ export function SendScreen({
         setError('That is not a valid Zcash address.');
         return;
       }
+      // Priced while behind, a payment can expire before it is sent.
+      await wallet.checkCaughtUp('send');
       const cleanMemo = transparent ? '' : memo.trim();
       const memoOrNone = cleanMemo === '' ? undefined : cleanMemo;
       let zatoshi: string;

@@ -8,6 +8,7 @@ import {
   forgetServer,
   isHomeNode,
   MAX_SERVER_NAME,
+  looksSwapped,
   parseServer,
   sameServer,
   saveServer,
@@ -293,6 +294,22 @@ export function ServerPage({ tor }: { tor: TorStatus }) {
             placeholderTextColor={colors.goldDim}
             selectionColor={colors.gold}
           />
+          {looksSwapped(name, custom) && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityHint="Puts the name and the address in each other's field"
+              hitSlop={8}
+              onPress={() => {
+                setName(custom);
+                setCustom(name);
+              }}
+            >
+              <Text style={styles.quiet}>
+                Did you swap name and address? The address goes in the second
+                field. <Text style={styles.swap}>Swap them ›</Text>
+              </Text>
+            </Pressable>
+          )}
           {scanning ? (
             <>
               <View style={styles.cameraFrame}>
@@ -428,6 +445,7 @@ const useStyles = makeStyles(colors => ({
     color: colors.textMuted,
     marginTop: space.sm,
   },
+  swap: { color: colors.gold },
   disclosure: { alignSelf: 'center', marginTop: space.lg, padding: 4 },
   disclosureText: {
     fontFamily: fonts.sansMedium,

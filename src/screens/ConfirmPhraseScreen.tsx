@@ -1,9 +1,9 @@
 import React, { useState } from 'react';
-import { ScrollView, View } from 'react-native';
+import { ScrollView, Text, View } from 'react-native';
 import { PhraseCheck } from '../components/PhraseCheck';
 import { PhraseConfirmed } from '../components/PhraseConfirmed';
 import { SheetCorner, SheetHeader } from '../components/lock';
-import { makeStyles, space } from '../theme';
+import { fonts, makeStyles, space } from '../theme';
 
 interface Props {
   mnemonic: string;
@@ -11,6 +11,8 @@ interface Props {
   onBack: () => void;
   onLater: () => void;
   busy: boolean;
+  /** Saving failed: the words stay, the screen stays, Try again. */
+  error?: string | null;
 }
 
 export function ConfirmPhraseScreen(props: Props) {
@@ -20,7 +22,11 @@ export function ConfirmPhraseScreen(props: Props) {
     return (
       <View style={styles.container}>
         <ScrollView contentContainerStyle={styles.scroll}>
-          <PhraseConfirmed onDone={props.onPassed} busy={props.busy} />
+          <PhraseConfirmed
+            onDone={props.onPassed}
+            busy={props.busy}
+            error={props.error}
+          />
         </ScrollView>
       </View>
     );
@@ -33,6 +39,9 @@ export function ConfirmPhraseScreen(props: Props) {
           title="Check your paper"
           subtitle="Pick three of your words, so you know the paper is right before any Zcash arrives."
         />
+        {props.error != null && (
+          <Text style={styles.error}>{props.error}</Text>
+        )}
         <PhraseCheck
           mnemonic={props.mnemonic}
           onPassed={() => setPassed(true)}
@@ -45,7 +54,14 @@ export function ConfirmPhraseScreen(props: Props) {
   );
 }
 
-const useStyles = makeStyles(() => ({
+const useStyles = makeStyles(colors => ({
   container: { flex: 1, padding: space.lg, overflow: 'hidden' },
   scroll: { paddingBottom: space.lg, paddingTop: space.sm },
+  error: {
+    fontFamily: fonts.sans,
+    fontSize: 14,
+    lineHeight: 20,
+    color: colors.danger,
+    marginBottom: space.md,
+  },
 }));

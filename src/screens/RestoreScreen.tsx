@@ -25,6 +25,8 @@ interface Props {
   onRestore: (wallet: StoredWallet) => void;
   onBack: () => void;
   busy: boolean;
+  /** Saving failed: the words stay in the field, Restore tries again. */
+  saveError?: string | null;
 }
 
 const FIRST_YEAR = 2018;
@@ -59,7 +61,12 @@ function Chip(props: { label: string; on: boolean; onPress: () => void }) {
   );
 }
 
-export function RestoreScreen({ onRestore, onBack, busy }: Props) {
+export function RestoreScreen({
+  onRestore,
+  onBack,
+  busy,
+  saveError = null,
+}: Props) {
   const colors = useColors();
   const styles = useStyles();
   const [phrase, setPhrase] = useState('');
@@ -246,8 +253,15 @@ export function RestoreScreen({ onRestore, onBack, busy }: Props) {
         </Pressable>
 
         {error != null && <Text style={styles.error}>{error}</Text>}
+        {error == null && saveError != null && (
+          <Text style={styles.error}>{saveError}</Text>
+        )}
       </ScrollView>
-      <Button label="Restore wallet" onPress={submit} busy={busy || working} />
+      <Button
+        label={saveError != null ? 'Try again' : 'Restore wallet'}
+        onPress={submit}
+        busy={busy || working}
+      />
       <View style={styles.gap} />
       <Button label="Back" onPress={onBack} variant="back" disabled={busy} />
     </KeyboardAvoidingView>

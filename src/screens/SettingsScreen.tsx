@@ -96,6 +96,8 @@ interface Props {
   onToggleUnit: () => void;
   hidden: boolean;
   onToggleHidden: () => void;
+  faceDownOn: boolean;
+  onToggleFaceDown: () => void;
   /** Fiat currency for the balance, or null for none. */
   currency: Currency | null;
   onChooseCurrency: (currency: Currency | null) => void;
@@ -365,6 +367,8 @@ export function SettingsScreen({
   onToggleUnit,
   hidden,
   onToggleHidden,
+  faceDownOn,
+  onToggleFaceDown,
   currency,
   onChooseCurrency,
   birthdayHeight,
@@ -975,6 +979,21 @@ export function SettingsScreen({
                     <Switch
                       value={hidden}
                       onValueChange={onToggleHidden}
+                      trackColor={{ true: colors.gold, false: colors.line }}
+                      ios_backgroundColor={colors.line}
+                    />
+                  </View>
+                  <View style={styles.line}>
+                    <View style={styles.lineText}>
+                      <Text style={styles.lineLabel}>Flip to hide</Text>
+                      <Text style={styles.lineHint}>
+                        Turn the phone face down and back: the amounts hide. Do
+                        it again and they return.
+                      </Text>
+                    </View>
+                    <Switch
+                      value={faceDownOn}
+                      onValueChange={onToggleFaceDown}
                       trackColor={{ true: colors.gold, false: colors.line }}
                       ios_backgroundColor={colors.line}
                     />

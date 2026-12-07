@@ -1,8 +1,22 @@
 diff --git a/node_modules/react-native-zcash/ios/RNZcash.m b/node_modules/react-native-zcash/ios/RNZcash.m
-index b8345ef..1ea9bf1 100644
+index b8345ef..b3375e3 100644
 --- a/node_modules/react-native-zcash/ios/RNZcash.m
 +++ b/node_modules/react-native-zcash/ios/RNZcash.m
-@@ -31,6 +31,13 @@ resolver:(RCTPromiseResolveBlock)resolve
+@@ -15,6 +15,13 @@ resolver:(RCTPromiseResolveBlock)resolve
+ rejecter:(RCTPromiseRejectBlock)reject
+ )
+ 
++RCT_EXTERN_METHOD(networkUpgradeAhead:(RCTPromiseResolveBlock)resolve
++                 rejecter:(RCTPromiseRejectBlock)reject)
++
++RCT_EXTERN_METHOD(syncNow:(NSString *)alias
++                 resolver:(RCTPromiseResolveBlock)resolve
++                 rejecter:(RCTPromiseRejectBlock)reject)
++
+ RCT_EXTERN_METHOD(stop:(NSString *)alias
+ resolver:(RCTPromiseResolveBlock)resolve
+ rejecter:(RCTPromiseRejectBlock)reject
+@@ -31,6 +38,13 @@ resolver:(RCTPromiseResolveBlock)resolve
  rejecter:(RCTPromiseRejectBlock)reject
  )
  
@@ -16,7 +30,7 @@ index b8345ef..1ea9bf1 100644
  RCT_EXTERN_METHOD(proposeTransfer:(NSString *)alias
  :(NSString *)zatoshi
  :(NSString *)toAddress
-@@ -77,6 +84,66 @@ resolver:(RCTPromiseResolveBlock)resolve
+@@ -77,6 +91,66 @@ resolver:(RCTPromiseResolveBlock)resolve
  rejecter:(RCTPromiseRejectBlock)reject
  )
  
@@ -83,7 +97,7 @@ index b8345ef..1ea9bf1 100644
  RCT_EXTERN_METHOD(deriveUnifiedAddress:(NSString *)alias
  resolver:(RCTPromiseResolveBlock)resolve
  rejecter:(RCTPromiseRejectBlock)reject
-@@ -98,6 +165,28 @@ RCT_EXTERN_METHOD(ironwoodActivationHeight:(NSString *)networkName
+@@ -98,6 +172,28 @@ RCT_EXTERN_METHOD(ironwoodActivationHeight:(NSString *)networkName
    rejecter:(RCTPromiseRejectBlock)reject
  )
  
@@ -113,7 +127,7 @@ index b8345ef..1ea9bf1 100644
  RCT_EXTERN_METHOD(supportedEvents)
  
 diff --git a/node_modules/react-native-zcash/ios/RNZcash.swift b/node_modules/react-native-zcash/ios/RNZcash.swift
-index 825c463..3902566 100644
+index 825c463..874e395 100644
 --- a/node_modules/react-native-zcash/ios/RNZcash.swift
 +++ b/node_modules/react-native-zcash/ios/RNZcash.swift
 @@ -1,7 +1,11 @@
@@ -341,7 +355,45 @@ index 825c463..3902566 100644
            wallet.accountUUID = accountUUID
            wallet.subscribe()
            await synchronizerStore.set(wallet, for: alias)
-@@ -160,6 +298,34 @@ class RNZcash: RCTEventEmitter {
+@@ -144,6 +282,37 @@ class RNZcash: RCTEventEmitter {
+     }
+   }
+ 
++  /// Zecky (NU8 safety net): true while the server reports a network upgrade
++  /// this engine does not know yet (NU8). Syncing goes on; sending must wait
++  /// for an updated Lock it.
++  @objc func networkUpgradeAhead(
++    _ resolve: @escaping RCTPromiseResolveBlock,
++    rejecter reject: @escaping RCTPromiseRejectBlock
++  ) {
++    resolve(ZeckyNextUpgrade.shared.seen != nil)
++  }
++
++  /// Zecky: back in the foreground, start the next sync now instead of on
++  /// the 10 to 30 second timer. When a sync is running, the engine queues one
++  /// more after it. Nothing else changes.
++  @objc func syncNow(
++    _ alias: String, resolver resolve: @escaping RCTPromiseResolveBlock,
++    rejecter reject: @escaping RCTPromiseRejectBlock
++  ) {
++    Task {
++      guard let wallet = await synchronizerStore.get(alias) else {
++        resolve(false)
++        return
++      }
++      do {
++        try await wallet.synchronizer.start(retry: true)
++        resolve(true)
++      } catch {
++        resolve(false)
++      }
++    }
++  }
++
+   @objc func stop(
+     _ alias: String, resolver resolve: @escaping RCTPromiseResolveBlock,
+     rejecter reject: @escaping RCTPromiseRejectBlock
+@@ -160,6 +329,40 @@ class RNZcash: RCTEventEmitter {
      }
    }
  
@@ -361,7 +413,13 @@ index 825c463..3902566 100644
 +        let ranges: [[Int]] = o.toScan.prefix(500).map {
 +          [Int($0.first), Int($0.end), Int($0.priority)]
 +        }
++        // Zecky: where scanning really starts. Recorded when the account was
++        // created; wallets from before that started at the engine's
++        // rounded-down birthday (a bundled checkpoint), the block after it.
++        let stored = UserDefaults.standard.integer(forKey: zeckyScanStartKey(wallet.synchronizer.initializer.alias))
++        let scanStart = stored > 0 ? stored : Int(wallet.synchronizer.initializer.walletBirthday) + 1
 +        let data: NSDictionary = [
++          "scanStart": scanStart,
 +          "fullyScanned": o.fullyScanned.map { Int($0) } ?? NSNull(),
 +          "maxScanned": o.maxScanned.map { Int($0) } ?? NSNull(),
 +          "toScan": ranges,
@@ -376,7 +434,7 @@ index 825c463..3902566 100644
    @objc func getLatestNetworkHeight(
      _ alias: String, resolver resolve: @escaping RCTPromiseResolveBlock,
      rejecter reject: @escaping RCTPromiseRejectBlock
-@@ -185,7 +351,7 @@ class RNZcash: RCTEventEmitter {
+@@ -185,7 +388,7 @@ class RNZcash: RCTEventEmitter {
    ) {
      Task {
        do {
@@ -385,7 +443,7 @@ index 825c463..3902566 100644
          let lightwalletd: LightWalletService = LightWalletGRPCService(endpoint: endpoint)
          let height = try await lightwalletd.latestBlockHeight(mode: ServiceMode.direct)
          await lightwalletd.closeConnections()
-@@ -196,6 +362,49 @@ class RNZcash: RCTEventEmitter {
+@@ -196,6 +399,49 @@ class RNZcash: RCTEventEmitter {
      }
    }
  
@@ -435,7 +493,7 @@ index 825c463..3902566 100644
    @objc func proposeTransfer(
      _ alias: String, _ zatoshi: String, _ toAddress: String, _ memo: String,
      resolver resolve: @escaping RCTPromiseResolveBlock,
-@@ -240,6 +449,10 @@ class RNZcash: RCTEventEmitter {
+@@ -240,6 +486,10 @@ class RNZcash: RCTEventEmitter {
            } else {
              reject("proposeTransferError", "Failed to propose transfer", error)
            }
@@ -446,7 +504,7 @@ index 825c463..3902566 100644
          }
        } else {
          reject("ProposeTransferError", "Wallet does not exist", genericError)
-@@ -292,7 +505,11 @@ class RNZcash: RCTEventEmitter {
+@@ -292,7 +542,11 @@ class RNZcash: RCTEventEmitter {
        if let wallet = await synchronizerStore.get(alias) {
          do {
            let spendingKey = try deriveUnifiedSpendingKey(seed, wallet.synchronizer.network)
@@ -459,7 +517,7 @@ index 825c463..3902566 100644
            let ffiProposal = try FfiProposal(serializedData: data)
            let proposal = Proposal(inner: ffiProposal)
  
-@@ -301,26 +518,106 @@ class RNZcash: RCTEventEmitter {
+@@ -301,26 +555,112 @@ class RNZcash: RCTEventEmitter {
            )
  
            var lastTxid = ""  // The last transfer is the most relevant to the user
@@ -496,9 +554,9 @@ index 825c463..3902566 100644
 +            case .notAttempted(let txId):
 +              undelivered.append(txId.toHexStringTxId())
 +              if reason == nil { reason = "not attempted" }
-             }
-           }
- 
++            }
++          }
++
 +          // Zecky (self-audit N6): over Tor, one exit can fail (for example
 +          // its name lookup), and the engine's own retry only comes minutes
 +          // later. The failed connection is dropped, so trying again now goes
@@ -546,12 +604,18 @@ index 825c463..3902566 100644
 +              }
 +              undelivered = stillUndelivered
 +              if rejected != nil { break }
-+            }
-+          }
-+
+             }
+           }
+ 
 +          if !undelivered.isEmpty {
 +            let ids = undelivered.joined(separator: ",")
-+            if let rejected {
++            if let rejected, !lastTxid.isEmpty {
++              // Zecky: a payment of more than one step (TEX: to a temporary
++              // address of this wallet, then on to the receiver) where an
++              // earlier step went out and a later one was refused. "Nothing
++              // was sent" would not be true (Lock it Mac 759b7cf).
++              reject("SubmitPartlyRejected", "txids:\(ids) \(rejected)", genericError)
++            } else if let rejected {
 +              reject("SubmitRejected", "txids:\(ids) \(rejected)", genericError)
 +            } else {
 +              reject("SubmitPending", "txids:\(ids) detail:\(reason ?? "unknown")", genericError)
@@ -576,7 +640,7 @@ index 825c463..3902566 100644
          }
        } else {
          reject("createTransfer", "Wallet does not exist", genericError)
-@@ -391,8 +688,15 @@ class RNZcash: RCTEventEmitter {
+@@ -391,8 +731,15 @@ class RNZcash: RCTEventEmitter {
                userInfo: [NSLocalizedDescriptionKey: "No result returned"]
              )
            }
@@ -593,7 +657,7 @@ index 825c463..3902566 100644
          }
        } else {
          reject("shieldFunds", "Wallet does not exist", genericError)
-@@ -631,6 +935,221 @@ class RNZcash: RCTEventEmitter {
+@@ -631,6 +978,222 @@ class RNZcash: RCTEventEmitter {
      }
    }
  
@@ -760,6 +824,7 @@ index 825c463..3902566 100644
 +      for url in walletFileURLs(alias, network) {
 +        try? FileManager.default.removeItem(at: url)
 +      }
++      UserDefaults.standard.removeObject(forKey: zeckyScanStartKey(.custom(alias)))
 +      // Never report success while wallet data is still on the device.
 +      let left = walletFileURLs(alias, network).filter {
 +        FileManager.default.fileExists(atPath: $0.path)
@@ -815,7 +880,7 @@ index 825c463..3902566 100644
    @objc func deriveUnifiedAddress(
      _ alias: String, resolver resolve: @escaping RCTPromiseResolveBlock,
      rejecter reject: @escaping RCTPromiseRejectBlock
-@@ -882,12 +1401,16 @@ class WalletSynchronizer: NSObject {
+@@ -882,12 +1445,16 @@ class WalletSynchronizer: NSObject {
        isShielding: tx.isShielding,
        isExpired: tx.isExpiredUmined ?? false
      )
@@ -832,7 +897,7 @@ index 825c463..3902566 100644
      if tx.isSentTransaction {
        let recipients = await self.synchronizer.getRecipients(for: tx)
        if recipients.count > 0 {
-@@ -998,3 +1521,293 @@ func generalStorageURLHelper(_ alias: String, _ network: ZcashNetwork) throws ->
+@@ -998,3 +1565,293 @@ func generalStorageURLHelper(_ alias: String, _ network: ZcashNetwork) throws ->
        isDirectory: true
      )
  }
@@ -1125,6 +1190,118 @@ index 825c463..3902566 100644
 +      resolve(false)
 +    }
 +  }
++}
+diff --git a/node_modules/react-native-zcash/ios/ZCashLightClientKit/Block/Actions/ValidateServerAction.swift b/node_modules/react-native-zcash/ios/ZCashLightClientKit/Block/Actions/ValidateServerAction.swift
+index e6833ef..a03356c 100644
+--- a/node_modules/react-native-zcash/ios/ZCashLightClientKit/Block/Actions/ValidateServerAction.swift
++++ b/node_modules/react-native-zcash/ios/ZCashLightClientKit/Block/Actions/ValidateServerAction.swift
+@@ -52,8 +52,22 @@ extension ValidateServerAction: Action {
+         }
+ 
+         guard remoteBranchID == localBranch else {
++            // Zecky (NU8 safety net, 7 Dec 2026): after the NU8 upgrade the
++            // server reports NU8's branch ID while this engine still knows NU7
++            // as the newest, and every sync would stop here. Compact scanning
++            // itself does not change with NU8 (Zcash Labs, Dec 2026), so for
++            // exactly NU8, and only when the engine is already in its newest
++            // known upgrade (forward only), syncing goes on and sending pauses
++            // until Lock it is updated. Any other mismatch still stops.
++            let newest = try rustBackend.consensusBranchIdFor(height: Int32.max)
++            if remoteBranchID == ZeckyNextUpgrade.nu8BranchID, localBranch == newest {
++                ZeckyNextUpgrade.shared.set(remoteBranchID)
++                await context.update(state: .fetchUTXO)
++                return context
++            }
+             throw ZcashError.compactBlockProcessorWrongConsensusBranchId(localBranch, remoteBranchID)
+         }
++        ZeckyNextUpgrade.shared.set(nil)
+ 
+         await context.update(state: .fetchUTXO)
+         return context
+@@ -61,3 +75,25 @@ extension ValidateServerAction: Action {
+ 
+     func stop() async { }
+ }
++
++/// Zecky: the network upgrade the server reports that this engine does not
++/// know yet (only NU8 is accepted), from the latest server check. In memory
++/// only: another server, or a later check that matches, clears it.
++final class ZeckyNextUpgrade {
++    static let shared = ZeckyNextUpgrade()
++    /// NU8, as given in Zcash Labs' wallet guidance (Dec 2026).
++    static let nu8BranchID: ConsensusBranchID = 0x42E13092
++
++    private let lock = NSLock()
++    private var branch: ConsensusBranchID?
++
++    func set(_ value: ConsensusBranchID?) {
++        lock.lock(); defer { lock.unlock() }
++        branch = value
++    }
++
++    var seen: ConsensusBranchID? {
++        lock.lock(); defer { lock.unlock() }
++        return branch
++    }
++}
+diff --git a/node_modules/react-native-zcash/ios/ZCashLightClientKit/Initializer.swift b/node_modules/react-native-zcash/ios/ZCashLightClientKit/Initializer.swift
+index 896ea11..6fa01a9 100644
+--- a/node_modules/react-native-zcash/ios/ZCashLightClientKit/Initializer.swift
++++ b/node_modules/react-native-zcash/ios/ZCashLightClientKit/Initializer.swift
+@@ -460,13 +460,44 @@ public class Initializer {
+                 }
+             }
+             
++            // Zecky (sync, 3 Dec 2026; same idea as Lock it Mac 1aba422): the
++            // bundled checkpoints stop at the release, so a recent birthday
++            // would start the scan weeks back, and sending waits until all of
++            // it is checked. For a birthday past the newest checkpoint, take
++            // the server's tree state of the block before the birthday (a tree
++            // state at H gives the account a birthday of H + 1, so the
++            // birthday block itself is scanned). Same connection as the
++            // restore's height lookup above: direct at this point, because
++            // Lock it starts Tor once the wallet is set up (self-audit N4; the
++            // birthday lookup before it is direct too). A wrong tree state can
++            // only make notes unspendable until a rescan, never move funds.
++            // On any problem, the checkpoint is used.
++            var treeState = checkpoint.treeState()
++            let prior = walletBirthday - 1
++            if prior > checkpoint.height {
++                let mode = await sdkFlags.ifTor(.uniqueTor)
++                if let tip = try? await lightWalletService.latestBlockHeight(mode: mode),
++                   prior <= tip,
++                   let exact = try? await lightWalletService.getTreeState(
++                       BlockID(height: UInt64(prior)),
++                       mode: mode
++                   ),
++                   exact.height == UInt64(prior) {
++                    treeState = exact
++                }
++            }
++
+             _ = try await rustBackend.createAccount(
+                 seed: seed,
+-                treeState: checkpoint.treeState(),
++                treeState: treeState,
+                 recoverUntil: chainTip,
+                 name: name,
+                 keySource: keySource
+             )
++            // Zecky: where scanning really starts (the block after the tree
++            // state), for the Sync page's "Checked from block". The engine has
++            // no call that returns it. Removed again by wipeWallet.
++            UserDefaults.standard.set(Int(treeState.height) + 1, forKey: zeckyScanStartKey(alias))
+         }
+ 
+         return .success
+@@ -486,3 +517,8 @@ public class Initializer {
+         DerivationTool(networkType: network.networkType).isValidTransparentAddress(address)
+     }
+ }
++
++/// Zecky: the settings key under which the real scan start is kept.
++func zeckyScanStartKey(_ alias: ZcashSynchronizerAlias) -> String {
++    "zecky.scanStart.\(alias.description)"
 +}
 diff --git a/node_modules/react-native-zcash/ios/ZCashLightClientKit/Resources/checkpoints/mainnet/3502500.json b/node_modules/react-native-zcash/ios/ZCashLightClientKit/Resources/checkpoints/mainnet/3502500.json
 new file mode 100644

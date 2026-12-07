@@ -312,6 +312,20 @@ export function parseServer(text: string): Server | null {
   return { host: match[1].toLowerCase(), port };
 }
 
+/** Text that reads as a server address: a host with a dot or a port. */
+function readsAsAddress(text: string): boolean {
+  return /[.:]/.test(text.trim()) && parseServer(text) != null;
+}
+
+/**
+ * Add server (li-t18): the name field holds an address and the address
+ * field does not (empty, or a plain word such as "Home"). Then the two were
+ * probably typed the wrong way round.
+ */
+export function looksSwapped(name: string, address: string): boolean {
+  return readsAsAddress(name) && !readsAsAddress(address);
+}
+
 export function serverLabel(server: Server): string {
   return `${server.host}:${server.port}`;
 }
