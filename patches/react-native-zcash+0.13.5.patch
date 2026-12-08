@@ -1,11 +1,18 @@
 diff --git a/node_modules/react-native-zcash/ios/RNZcash.m b/node_modules/react-native-zcash/ios/RNZcash.m
-index b8345ef..b3375e3 100644
+index b8345ef..d4b4494 100644
 --- a/node_modules/react-native-zcash/ios/RNZcash.m
 +++ b/node_modules/react-native-zcash/ios/RNZcash.m
-@@ -15,6 +15,13 @@ resolver:(RCTPromiseResolveBlock)resolve
+@@ -15,6 +15,20 @@ resolver:(RCTPromiseResolveBlock)resolve
  rejecter:(RCTPromiseRejectBlock)reject
  )
  
++RCT_EXTERN_METHOD(serverInfo:(NSString *)alias
++                 host:(NSString *)host
++                 port:(NSInteger)port
++                 overTor:(BOOL)overTor
++                 resolver:(RCTPromiseResolveBlock)resolve
++                 rejecter:(RCTPromiseRejectBlock)reject)
++
 +RCT_EXTERN_METHOD(networkUpgradeAhead:(RCTPromiseResolveBlock)resolve
 +                 rejecter:(RCTPromiseRejectBlock)reject)
 +
@@ -16,7 +23,7 @@ index b8345ef..b3375e3 100644
  RCT_EXTERN_METHOD(stop:(NSString *)alias
  resolver:(RCTPromiseResolveBlock)resolve
  rejecter:(RCTPromiseRejectBlock)reject
-@@ -31,6 +38,13 @@ resolver:(RCTPromiseResolveBlock)resolve
+@@ -31,6 +45,13 @@ resolver:(RCTPromiseResolveBlock)resolve
  rejecter:(RCTPromiseRejectBlock)reject
  )
  
@@ -30,7 +37,7 @@ index b8345ef..b3375e3 100644
  RCT_EXTERN_METHOD(proposeTransfer:(NSString *)alias
  :(NSString *)zatoshi
  :(NSString *)toAddress
-@@ -77,6 +91,66 @@ resolver:(RCTPromiseResolveBlock)resolve
+@@ -77,6 +98,66 @@ resolver:(RCTPromiseResolveBlock)resolve
  rejecter:(RCTPromiseRejectBlock)reject
  )
  
@@ -97,7 +104,7 @@ index b8345ef..b3375e3 100644
  RCT_EXTERN_METHOD(deriveUnifiedAddress:(NSString *)alias
  resolver:(RCTPromiseResolveBlock)resolve
  rejecter:(RCTPromiseRejectBlock)reject
-@@ -98,6 +172,28 @@ RCT_EXTERN_METHOD(ironwoodActivationHeight:(NSString *)networkName
+@@ -98,6 +179,28 @@ RCT_EXTERN_METHOD(ironwoodActivationHeight:(NSString *)networkName
    rejecter:(RCTPromiseRejectBlock)reject
  )
  
@@ -127,7 +134,7 @@ index b8345ef..b3375e3 100644
  RCT_EXTERN_METHOD(supportedEvents)
  
 diff --git a/node_modules/react-native-zcash/ios/RNZcash.swift b/node_modules/react-native-zcash/ios/RNZcash.swift
-index 825c463..874e395 100644
+index 825c463..d5b1b97 100644
 --- a/node_modules/react-native-zcash/ios/RNZcash.swift
 +++ b/node_modules/react-native-zcash/ios/RNZcash.swift
 @@ -1,7 +1,11 @@
@@ -355,7 +362,7 @@ index 825c463..874e395 100644
            wallet.accountUUID = accountUUID
            wallet.subscribe()
            await synchronizerStore.set(wallet, for: alias)
-@@ -144,6 +282,37 @@ class RNZcash: RCTEventEmitter {
+@@ -144,6 +282,68 @@ class RNZcash: RCTEventEmitter {
      }
    }
  
@@ -367,6 +374,37 @@ index 825c463..874e395 100644
 +    rejecter reject: @escaping RCTPromiseRejectBlock
 +  ) {
 +    resolve(ZeckyNextUpgrade.shared.seen != nil)
++  }
++
++  /// Zecky (NU8 phase 1): one server's answer about the next network
++  /// upgrade, for the app's own agreement check (src/lib/nu8.ts). Over Tor
++  /// for public servers, directly for the owner's own node. Reads only;
++  /// nothing is stored. Rejects when the server cannot be asked.
++  @objc func serverInfo(
++    _ alias: String, _ host: String, _ port: Int, _ overTor: Bool,
++    resolver resolve: @escaping RCTPromiseResolveBlock,
++    rejecter reject: @escaping RCTPromiseRejectBlock
++  ) {
++    Task {
++      guard let wallet = await synchronizerStore.get(alias) else {
++        reject("serverInfoError", "Wallet does not exist", genericError)
++        return
++      }
++      do {
++        let endpoint = LightWalletEndpoint(address: host, port: port, secure: !isPrivateNodeHost(host))
++        let info = try await wallet.synchronizer.zeckyServerInfo(from: endpoint, overTor: overTor)
++        let data: NSDictionary = [
++          "chainName": info.chainName,
++          "consensusBranchId": info.consensusBranchID,
++          "blockHeight": Int(info.blockHeight),
++          "upgradeName": info.upgradeName,
++          "upgradeHeight": Int(info.upgradeHeight),
++        ]
++        resolve(data)
++      } catch {
++        reject("serverInfoError", "Could not ask the server", error)
++      }
++    }
 +  }
 +
 +  /// Zecky: back in the foreground, start the next sync now instead of on
@@ -393,7 +431,7 @@ index 825c463..874e395 100644
    @objc func stop(
      _ alias: String, resolver resolve: @escaping RCTPromiseResolveBlock,
      rejecter reject: @escaping RCTPromiseRejectBlock
-@@ -160,6 +329,40 @@ class RNZcash: RCTEventEmitter {
+@@ -160,6 +360,40 @@ class RNZcash: RCTEventEmitter {
      }
    }
  
@@ -434,7 +472,7 @@ index 825c463..874e395 100644
    @objc func getLatestNetworkHeight(
      _ alias: String, resolver resolve: @escaping RCTPromiseResolveBlock,
      rejecter reject: @escaping RCTPromiseRejectBlock
-@@ -185,7 +388,7 @@ class RNZcash: RCTEventEmitter {
+@@ -185,7 +419,7 @@ class RNZcash: RCTEventEmitter {
    ) {
      Task {
        do {
@@ -443,7 +481,7 @@ index 825c463..874e395 100644
          let lightwalletd: LightWalletService = LightWalletGRPCService(endpoint: endpoint)
          let height = try await lightwalletd.latestBlockHeight(mode: ServiceMode.direct)
          await lightwalletd.closeConnections()
-@@ -196,6 +399,49 @@ class RNZcash: RCTEventEmitter {
+@@ -196,6 +430,49 @@ class RNZcash: RCTEventEmitter {
      }
    }
  
@@ -493,7 +531,7 @@ index 825c463..874e395 100644
    @objc func proposeTransfer(
      _ alias: String, _ zatoshi: String, _ toAddress: String, _ memo: String,
      resolver resolve: @escaping RCTPromiseResolveBlock,
-@@ -240,6 +486,10 @@ class RNZcash: RCTEventEmitter {
+@@ -240,6 +517,10 @@ class RNZcash: RCTEventEmitter {
            } else {
              reject("proposeTransferError", "Failed to propose transfer", error)
            }
@@ -504,7 +542,7 @@ index 825c463..874e395 100644
          }
        } else {
          reject("ProposeTransferError", "Wallet does not exist", genericError)
-@@ -292,7 +542,11 @@ class RNZcash: RCTEventEmitter {
+@@ -292,7 +573,11 @@ class RNZcash: RCTEventEmitter {
        if let wallet = await synchronizerStore.get(alias) {
          do {
            let spendingKey = try deriveUnifiedSpendingKey(seed, wallet.synchronizer.network)
@@ -517,7 +555,7 @@ index 825c463..874e395 100644
            let ffiProposal = try FfiProposal(serializedData: data)
            let proposal = Proposal(inner: ffiProposal)
  
-@@ -301,26 +555,112 @@ class RNZcash: RCTEventEmitter {
+@@ -301,26 +586,112 @@ class RNZcash: RCTEventEmitter {
            )
  
            var lastTxid = ""  // The last transfer is the most relevant to the user
@@ -640,7 +678,7 @@ index 825c463..874e395 100644
          }
        } else {
          reject("createTransfer", "Wallet does not exist", genericError)
-@@ -391,8 +731,15 @@ class RNZcash: RCTEventEmitter {
+@@ -391,8 +762,15 @@ class RNZcash: RCTEventEmitter {
                userInfo: [NSLocalizedDescriptionKey: "No result returned"]
              )
            }
@@ -657,7 +695,7 @@ index 825c463..874e395 100644
          }
        } else {
          reject("shieldFunds", "Wallet does not exist", genericError)
-@@ -631,6 +978,222 @@ class RNZcash: RCTEventEmitter {
+@@ -631,6 +1009,222 @@ class RNZcash: RCTEventEmitter {
      }
    }
  
@@ -880,7 +918,7 @@ index 825c463..874e395 100644
    @objc func deriveUnifiedAddress(
      _ alias: String, resolver resolve: @escaping RCTPromiseResolveBlock,
      rejecter reject: @escaping RCTPromiseRejectBlock
-@@ -882,12 +1445,16 @@ class WalletSynchronizer: NSObject {
+@@ -882,12 +1476,16 @@ class WalletSynchronizer: NSObject {
        isShielding: tx.isShielding,
        isExpired: tx.isExpiredUmined ?? false
      )
@@ -897,7 +935,7 @@ index 825c463..874e395 100644
      if tx.isSentTransaction {
        let recipients = await self.synchronizer.getRecipients(for: tx)
        if recipients.count > 0 {
-@@ -998,3 +1565,293 @@ func generalStorageURLHelper(_ alias: String, _ network: ZcashNetwork) throws ->
+@@ -998,3 +1596,293 @@ func generalStorageURLHelper(_ alias: String, _ network: ZcashNetwork) throws ->
        isDirectory: true
      )
  }
@@ -1303,6 +1341,24 @@ index 896ea11..6fa01a9 100644
 +func zeckyScanStartKey(_ alias: ZcashSynchronizerAlias) -> String {
 +    "zecky.scanStart.\(alias.description)"
 +}
+diff --git a/node_modules/react-native-zcash/ios/ZCashLightClientKit/Modules/Service/LightWalletService.swift b/node_modules/react-native-zcash/ios/ZCashLightClientKit/Modules/Service/LightWalletService.swift
+index 0355f92..f3643ac 100644
+--- a/node_modules/react-native-zcash/ios/ZCashLightClientKit/Modules/Service/LightWalletService.swift
++++ b/node_modules/react-native-zcash/ios/ZCashLightClientKit/Modules/Service/LightWalletService.swift
+@@ -127,6 +127,13 @@ protocol LightWalletdInfo {
+ 
+     /// example: "/MagicBean:4.1.1/"
+     var zcashdSubversion: String { get }
++
++    /// Zecky (NU8 phase 1, as zecky-engine cf72705): the next network upgrade
++    /// the server knows of and its activation height; "" and 0 when it
++    /// reports none. Servers differ in what they put here, so it is only one
++    /// vote, never acted on alone.
++    var upgradeName: String { get }
++    var upgradeHeight: UInt64 { get }
+ }
+ 
+ protocol LightWalletServiceResponse {
 diff --git a/node_modules/react-native-zcash/ios/ZCashLightClientKit/Resources/checkpoints/mainnet/3502500.json b/node_modules/react-native-zcash/ios/ZCashLightClientKit/Resources/checkpoints/mainnet/3502500.json
 new file mode 100644
 index 0000000..4ae436e
@@ -2551,7 +2607,7 @@ index fe60f65..34c983a 100644
      /// that can then be authorized and made ready for submission to the network with
      /// `createProposedTransaction` from a valid [ZIP-321](https://zips.z.cash/zip-0321) Payment Request UR
 diff --git a/node_modules/react-native-zcash/ios/ZCashLightClientKit/Synchronizer/SDKSynchronizer.swift b/node_modules/react-native-zcash/ios/ZCashLightClientKit/Synchronizer/SDKSynchronizer.swift
-index 0cce8d8..d1a48bc 100644
+index 0cce8d8..5c1e05c 100644
 --- a/node_modules/react-native-zcash/ios/ZCashLightClientKit/Synchronizer/SDKSynchronizer.swift
 +++ b/node_modules/react-native-zcash/ios/ZCashLightClientKit/Synchronizer/SDKSynchronizer.swift
 @@ -423,6 +423,22 @@ public class SDKSynchronizer: Synchronizer {
@@ -2604,6 +2660,52 @@ index 0cce8d8..d1a48bc 100644
      public func getAccountsBalances() async throws -> [AccountUUID: AccountBalance] {
          try await initializer.rustBackend.getWalletSummary()?.accountBalances ?? [:]
      }
+@@ -1067,6 +1103,31 @@ public class SDKSynchronizer: Synchronizer {
+         transactionRepository.debugDatabase(sql: sql)
+     }
+ 
++    /// Zecky (NU8 phase 1, as zecky-engine cf72705): one server's
++    /// GetLightdInfo, over a fresh Tor circuit, or directly for the owner's
++    /// own node (Tor cannot reach a home or Tailscale address). For the app's
++    /// own check of an announced network upgrade; reads only.
++    public func zeckyServerInfo(from endpoint: LightWalletEndpoint, overTor: Bool) async throws -> ZeckyServerInfo {
++        let info: LightWalletdInfo
++        if overTor {
++            let torClient = initializer.container.resolve(TorClient.self)
++            try await torClient.prepare()
++            let service = LightWalletGRPCServiceOverTor(endpoint: endpoint, tor: torClient)
++            info = try await service.getInfo(mode: .uniqueTor)
++        } else {
++            let service = LightWalletGRPCService(endpoint: endpoint)
++            defer { Task { await service.closeConnections() } }
++            info = try await service.getInfo(mode: .direct)
++        }
++        return ZeckyServerInfo(
++            chainName: info.chainName,
++            consensusBranchID: info.consensusBranchID,
++            blockHeight: info.blockHeight,
++            upgradeName: info.upgradeName,
++            upgradeHeight: info.upgradeHeight
++        )
++    }
++
+     public func getTreeState(height: UInt64) async throws -> Data {
+         let treeState = try await initializer.lightWalletService.getTreeState(
+             BlockID(height: height),
+@@ -1355,3 +1416,13 @@ extension SessionTicker {
+         }
+     }
+ }
++
++/// Zecky (NU8 phase 1): what one server says about the chain and the next
++/// network upgrade.
++public struct ZeckyServerInfo {
++    public let chainName: String
++    public let consensusBranchID: String
++    public let blockHeight: UInt64
++    public let upgradeName: String
++    public let upgradeHeight: UInt64
++}
 diff --git a/node_modules/react-native-zcash/ios/ZCashLightClientKit/Transaction/TransactionEncoder.swift b/node_modules/react-native-zcash/ios/ZCashLightClientKit/Transaction/TransactionEncoder.swift
 index b2dcf9e..b768b70 100644
 --- a/node_modules/react-native-zcash/ios/ZCashLightClientKit/Transaction/TransactionEncoder.swift

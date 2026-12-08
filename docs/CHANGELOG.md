@@ -2,7 +2,7 @@
 
 What changed in each version, in plain words. Newest first.
 
-## 0.0.19 (27), next build (not released yet)
+## 0.0.19 (27), December 7, 2026
 - NU8 safety net: when the server reports the NU8 upgrade (branch ID
   0x42E13092) and the engine still knows NU7 as its newest, syncing and
   receiving go on instead of stopping, and sending and locking in wait for a

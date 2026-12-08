@@ -6,6 +6,12 @@ export const NETWORK: Network = 'mainnet';
 export const LIGHTWALLETD_HOST = 'zec.rocks';
 export const LIGHTWALLETD_PORT = 443;
 
+// NU8 phase 1 (Zcash Labs wallet guidance, Dec 2026): learn the NU8 height
+// from the owner's node or from 2 of 3 public servers. Off until NU8's
+// constants are final, the engine has the NU8 call and it is tested on the
+// NU8 devnet. While off, nothing is asked and nothing changes.
+export const NU8_PHASE1 = false;
+
 // Name of the on-device wallet database. Changing it starts a fresh sync.
 export const WALLET_ALIAS = 'zecky-main';
 
