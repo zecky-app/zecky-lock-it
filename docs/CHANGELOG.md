@@ -11,6 +11,8 @@ What changed in each version, in plain words. Newest first.
   (Dec 2026); the full Phase 1 (sending after NU8 without an update) needs a
   new engine. Covered by tests on the app side; the engine side cannot be
   tried until a server reports NU8.
+  Shared: the same safety net and "send only when up to date" are in Zecky
+  Flip it build 116 (7 Dec 2026).
 - Faster start for new and restored wallets: for a birthday past the
   newest built-in checkpoint (3,550,000), the engine now starts from the
   server's chain state at the block before the birthday instead of the
