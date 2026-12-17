@@ -4,6 +4,7 @@ import {
   AccessibilityInfo,
   Animated,
   AppState,
+  NativeModules,
   Pressable,
   StyleSheet,
   Text,
@@ -41,7 +42,12 @@ import {
   serverLabel,
   useServer,
 } from '../lib/server';
-import { startStalled } from '../lib/startStall';
+import {
+  newFailures,
+  stalledMessage,
+  stalledStep,
+  startStalled,
+} from '../lib/startStall';
 import { recordSyncProblem } from '../lib/syncProblems';
 import { txKind } from '../lib/transactions';
 import {
@@ -132,6 +138,18 @@ function statusLine(
       return node == null ? 'Offline' : `${nodeLabel(node)} not reachable`;
     case 'STOPPED':
       return 'Stopped';
+  }
+}
+
+/** The engine's failure counts per sync step (sync timing, in memory only). */
+async function readSyncFailures(): Promise<Record<string, number>> {
+  const native = NativeModules.RNZcash;
+  if (typeof native?.debugSyncTimings !== 'function') return {};
+  try {
+    const timings = await native.debugSyncTimings(false);
+    return timings?.failures ?? {};
+  } catch {
+    return {};
   }
 }
 
@@ -658,10 +676,21 @@ export function HomeScreen({ wallet, isNew, locked, onErased }: Props) {
   // minute (two over Tor) Home says so instead of "Connecting…" for ever.
   const startedAt = useRef(Date.now());
   const [stalled, setStalled] = useState(false);
+  // The engine's failure counts when this start began, and the step this
+  // start keeps failing in (null: no step failed, the server is silent).
+  const failuresAtStart = useRef<Record<string, number>>({});
+  const [stallStep, setStallStep] = useState<string | null>(null);
+  const markStart = () => {
+    startedAt.current = Date.now();
+    setStalled(false);
+    setStallStep(null);
+    readSyncFailures().then(f => {
+      failuresAtStart.current = f;
+    });
+  };
   useEffect(() => {
     if (state.status !== 'STARTING') {
-      startedAt.current = Date.now();
-      setStalled(false);
+      markStart();
       return;
     }
     const check = () =>
@@ -682,12 +711,31 @@ export function HomeScreen({ wallet, isNew, locked, onErased }: Props) {
     return () => clearInterval(timer);
   }, [state.status, state.networkHeight, network.online, torWanted]);
   useEffect(() => {
-    if (stalled) recordSyncProblem('The wallet server did not answer.');
+    if (!stalled) return;
+    let live = true;
+    const read = () =>
+      readSyncFailures().then(f => {
+        if (live)
+          setStallStep(stalledStep(newFailures(failuresAtStart.current, f)));
+      });
+    read();
+    const timer = setInterval(read, 5_000);
+    return () => {
+      live = false;
+      clearInterval(timer);
+    };
   }, [stalled]);
+  useEffect(() => {
+    if (!stalled) return;
+    recordSyncProblem(
+      stallStep == null
+        ? 'The wallet server did not answer.'
+        : `The wallet server answered, but ${stallStep} did not finish.`,
+    );
+  }, [stalled, stallStep]);
   // Another server or Tor setting starts over: a fresh minute.
   useEffect(() => {
-    startedAt.current = Date.now();
-    setStalled(false);
+    markStart();
   }, [server.host, server.port, torWanted]);
 
   const statusText = !network.online
@@ -695,7 +743,9 @@ export function HomeScreen({ wallet, isNew, locked, onErased }: Props) {
     : cutOff
     ? 'Rock it not reachable: not on home Wi-Fi or Tailscale'
     : stalled
-    ? 'Server not answering'
+    ? stallStep == null
+      ? 'Server not answering'
+      : 'Server too slow'
     : statusLine(shownStatus, state.scanProgress, nodeKind(server));
 
   return (
@@ -945,9 +995,7 @@ export function HomeScreen({ wallet, isNew, locked, onErased }: Props) {
         {stalled && !cutOff && (
           <>
             <Text style={[styles.calmError, styles.center]}>
-              {`The wallet server (${serverLabel(
-                server,
-              )}) is not answering. Zecky keeps trying; your Zcash is safe either way.`}
+              {stalledMessage(serverLabel(server), stallStep)}
             </Text>
             <Pressable
               accessibilityRole="button"

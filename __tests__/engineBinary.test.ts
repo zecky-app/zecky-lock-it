@@ -1,7 +1,7 @@
 // Self-audit D1: the Zcash engine (libzcashlc, which derives keys, proves and
-// signs) is the Zecky engine release v4.0.0-zecky.3 of zecky-app/zecky-engine:
-// the official zcash-swift-wallet-sdk 4.0.0 FFI on the NU7 releases of
-// librustzcash, built from commit 6d8da89. scripts/fetch-engine.sh puts it
+// signs) is the Zecky engine release v4.0.0-zecky.6 of zecky-app/zecky-engine:
+// the official zcash-swift-wallet-sdk 4.0.0 FFI on the NU8 releases of
+// librustzcash, built from commit 9c06295. scripts/fetch-engine.sh puts it
 // into react-native-zcash after checking these same checksums. See
 // docs/ENGINE.md.
 //
@@ -28,9 +28,9 @@ const HEADER_SHA256 =
   '1d9cada2baa1c0f3c7f8035422e1feecd9f0bd696ce7b07ea686313d2844a2dc';
 const EXPECTED: Record<string, string> = {
   'ios-arm64/libzcashlc.a':
-    '71893f22b2c103c778d6e6e880877137a218d1b3c87a4bce430be8b7910bbed4',
+    'b6681817bec45ac5e1379f4daef209e041c1c3c8c63c657fc6ad124f78752c23',
   'ios-arm64_x86_64-simulator/libzcashlc.a':
-    '00f6a525f5cbb3ba9af098a062fe8fc3f922dfdce1a3501e1ccc5788417ba5eb',
+    '1578168984b66bf6a8f85c193ac24f899e367b214b360c09d2161537384dc026',
 };
 
 test.each(Object.entries(EXPECTED))(
@@ -54,7 +54,7 @@ test('engine header zcashlc.h matches the engine release', () => {
 
 test('the install step pins the same engine', () => {
   const script = fs.readFileSync('scripts/fetch-engine.sh', 'utf8');
-  expect(script).toContain('releases/download/v4.0.0-zecky.3');
+  expect(script).toContain('releases/download/v4.0.0-zecky.6');
   expect(script).toContain(HEADER_SHA256);
   expect(script).toContain(EXPECTED['ios-arm64/libzcashlc.a']);
 });

@@ -44,8 +44,14 @@ export function caughtUpUnknown(action: CaughtUpAction): string {
  * this version of the Zcash engine does not know yet. Syncing and receiving
  * go on; a payment built now would use the old rules and be refused.
  */
-export function upgradeAhead(action: CaughtUpAction): string {
+export function upgradeAhead(
+  action: CaughtUpAction,
+  height?: number | null,
+): string {
+  // Same wording as Lock it Mac; the block only when it is known.
+  const at =
+    height != null && height > 0 ? ` at block ${n(height)}` : '';
   return action === 'send'
-    ? 'The Zcash network has upgraded (NU8). Sending waits for a Zecky update. Your Zcash is safe and receiving keeps working. Nothing was sent.'
-    : 'The Zcash network has upgraded (NU8). Locking in waits for a Zecky update. Your Zcash is safe and receiving keeps working. Nothing was locked in.';
+    ? `The Zcash network upgrades to NU8${at}. Sending waits for a Zecky update. Your Zcash is safe and receiving keeps working. Nothing was sent.`
+    : `The Zcash network upgrades to NU8${at}. Locking in waits for a Zecky update. Your Zcash is safe and receiving keeps working. Nothing was locked in.`;
 }

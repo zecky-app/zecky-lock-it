@@ -2,6 +2,35 @@
 
 What changed in each version, in plain words. Newest first.
 
+## 0.0.19 (28), next build (not released yet)
+- **Sending works again on NU8.** Engine v4.0.0-zecky.6 (commit 9c06295,
+  the same as Lock it Mac build 23): the NU8 releases of librustzcash
+  (zcash_client_backend 0.26.0, zcash_client_sqlite 0.24.0, zcash_protocol
+  0.12.1). It signs for NU8 (0x42E13092) from block 3,685,000. Header
+  unchanged; the Swift SDK in our patch learns scan priority 55 ("anchor"),
+  which would otherwise stop the app.
+- **The wallet database upgrades once, one way** on the first start. Build 27
+  and older cannot open it afterwards; the 24 words restore it in any version.
+- Home names the sync step that keeps failing ("answers, but the chain's tree
+  data does not finish") instead of "not answering" when the server does
+  answer. Found on 17 Dec with Rock it's Zaino 0.12: its subtree roots took
+  over 30 s after NU8.
+- Settings: the network card has a gold frame and the line "NU8 · Zcash's
+  first post-quantum step". How Zecky works says Zecky runs on NU8.
+- Block download no longer asks for blocks past the end of the sync range
+  (as zecky-engine 444e384). Ztreamer servers (Zcash Labs, the NU8 testnet)
+  refuse such requests and the wallet stalled at the tip; today's mainnet
+  servers accept them, so nothing changes there.
+- NU8 message in the same words as Lock it Mac: "The Zcash network upgrades
+  to NU8 [at block X]. Sending waits for a Zecky update…", the block only
+  when it is known.
+- Sync timing on the Sync page: per step of the sync, and the last runs with
+  their blocks and seconds. In memory only, never stored or sent. Always in
+  debug builds; in other builds after five taps on the version in Settings ›
+  About, gone again when Zecky closes.
+- Debug builds only (not in TestFlight builds): a switch on the Sync page
+  that makes the server check see NU8, to test the safety net.
+
 ## 0.0.19 (27), December 7, 2026
 - NU8 safety net: when the server reports the NU8 upgrade (branch ID
   0x42E13092) and the engine still knows NU7 as its newest, syncing and

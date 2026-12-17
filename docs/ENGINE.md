@@ -23,13 +23,15 @@ wipes the spending-key bytes it hands over (C-51).
 
 | Part | Version | Source |
 | --- | --- | --- |
-| Zcash core (librustzcash crates) | NU7 releases: zcash_protocol 0.11.0, zcash_primitives 0.31.0, zcash_client_backend 0.25.0, zcash_client_sqlite 0.23.0, orchard 0.16.0, sapling-crypto 0.9.0 | crates.io, pinned with checksums in the engine's Cargo.lock |
-| Engine (libzcashlc.xcframework + zcashlc.h) | Zecky engine **v4.0.0-zecky.3**, commit `6d8da89` | [zecky-app/zecky-engine](https://github.com/zecky-app/zecky-engine): the official zcash-swift-wallet-sdk 4.0.0 FFI, adapted to the NU7 crates (`git diff upstream 184d056`) |
+| Zcash core (librustzcash crates) | NU8 releases: zcash_protocol 0.12.1, zcash_primitives 0.32.1, zcash_client_backend 0.26.0, zcash_client_sqlite 0.24.0, orchard 0.17.0, sapling-crypto 0.10.0 | crates.io, pinned with checksums in the engine's Cargo.lock |
+| Engine (libzcashlc.xcframework + zcashlc.h) | Zecky engine **v4.0.0-zecky.6**, commit `9c06295` | [zecky-app/zecky-engine](https://github.com/zecky-app/zecky-engine): the official zcash-swift-wallet-sdk 4.0.0 FFI, adapted to the NU7 and then the NU8 crates (`git diff upstream 184d056`) |
 | react-native-zcash | 0.13.5 (pinned) | npm, EdgeApp/react-native-zcash, plus our patch in `patches/` |
 | Swift SDK (ZCashLightClientKit, vendored Swift sources) | 2.7.0-rc.4 | zcash/zcash-swift-wallet-sdk, inside react-native-zcash |
 
 NU7, as built into the engine: mainnet activation height 3,543,405,
-consensus branch ID `0x77190AD9`, 25-second blocks (ZIP 218).
+consensus branch ID `0x77190AD9`, 25-second blocks (ZIP 218). NU8, from
+zcash_protocol 0.12.1: mainnet activation height 3,685,000 (testnet
+4,726,000), consensus branch ID `0x42E13092` (ZIP 280).
 
 ## How it gets into the app
 
@@ -40,10 +42,10 @@ react-native-zcash.
 
 | File | sha256 |
 | --- | --- |
-| libzcashlc.xcframework.zip (release asset) | `8b33f971f3a6d17fa19948aae9bdd4c0c67ab40edf36cdb96009a35d8e512772` |
+| libzcashlc.xcframework.zip (release asset) | `1962651495436c715093666ef327e0c7093b191c0de39a20247cbd132020c9cd` |
 | zcashlc.h (release asset) | `1d9cada2baa1c0f3c7f8035422e1feecd9f0bd696ce7b07ea686313d2844a2dc` |
-| ios-arm64/libzcashlc.a | `71893f22b2c103c778d6e6e880877137a218d1b3c87a4bce430be8b7910bbed4` |
-| ios-arm64_x86_64-simulator/libzcashlc.a | `00f6a525f5cbb3ba9af098a062fe8fc3f922dfdce1a3501e1ccc5788417ba5eb` |
+| ios-arm64/libzcashlc.a | `b6681817bec45ac5e1379f4daef209e041c1c3c8c63c657fc6ad124f78752c23` |
+| ios-arm64_x86_64-simulator/libzcashlc.a | `1578168984b66bf6a8f85c193ac24f899e367b214b360c09d2161537384dc026` |
 
 `__tests__/engineBinary.test.ts` fails if any of them changes, or if the
 script pins a different release.
@@ -84,6 +86,23 @@ Swift SDK: `setTransactionStatus` checks the engine's new `bool` result
   before they are freed (C-51). The C interface is unchanged: `zcashlc.h`
   is byte-identical to zecky.2. Packaged as zecky.2 was: plain static
   libraries in the xcframework, the zip with fixed file dates.
+- Build 28: v4.0.0-zecky.6 (commit `9c06295`), the NU8 release: the NU8
+  releases of librustzcash (zcash_client_backend 0.26.0, zcash_client_sqlite
+  0.24.0, zcash_protocol 0.12.1, published 17 Dec 2026), and the Tor
+  libraries that come with them (tor-rtcompat 0.44, fs-mistrust 0.15). The
+  same commit Lock it Mac build 23 runs on; its macOS library (`df7b546a…`)
+  came out byte-identical in the rebuild for this release. `zcashlc.h` is
+  byte-identical to zecky.3. Packaged as zecky.3 was: plain static libraries
+  in the xcframework, the zip with fixed file dates (17 Dec 2026 00:00 UTC).
+  - One exception to the 14-day rule: the NU8 crates were hours old. NU8
+    made them necessary: older engines cannot sign after block 3,685,000.
+  - FFI diff reviewed before release (17 Dec): API changes only, no own
+    cryptography or parsing; post-quantum (ZIP 333) receivers are left out of
+    the transparent address lists. One finding for iOS: the engine reports a
+    new scan priority, 55 ("anchor"), which the Swift SDK inside
+    react-native-zcash did not know (`fatalError`); our patch adds it.
+  - The wallet database upgrades once, one way (zcash_client_sqlite 0.24):
+    build 27 and older cannot open it afterwards; the 24 words restore it.
 
 ## When updating the engine
 

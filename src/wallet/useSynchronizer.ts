@@ -34,6 +34,7 @@ import { mergeTransactions } from '../lib/transactions';
 import { nu7Pauses, setEngineKnowsNu7 } from '../lib/upgrades';
 import { hasReleaseGrant } from '../lib/releaseGrant';
 import { release } from './release';
+import { checkNu8 } from '../lib/nu8Check';
 import {
   CaughtUpAction,
   caughtUpProblem,
@@ -154,7 +155,12 @@ async function caughtUpNow(action: CaughtUpAction): Promise<string | null> {
   if (typeof native?.networkUpgradeAhead === 'function') {
     try {
       if ((await native.networkUpgradeAhead()) === true) {
-        return upgradeAhead(action);
+        // The block only when the NU8 check agreed on one (switch off: never).
+        const nu8 = await checkNu8().catch(() => null);
+        return upgradeAhead(
+          action,
+          nu8?.kind === 'agreed' ? nu8.height : null,
+        );
       }
     } catch {
       return caughtUpUnknown(action);

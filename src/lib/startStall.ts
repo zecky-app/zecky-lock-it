@@ -29,3 +29,57 @@ export function startStalled(state: StartState, now: number): boolean {
   const limit = state.tor ? START_SLOW_TOR_MS : START_SLOW_MS;
   return now - state.since >= limit;
 }
+
+// Found on 17 Dec 2026 (NU8): a server that answers but never finishes one
+// sync step (Rock it's subtree roots took over 30 s) looked the same as a
+// server that does not answer. The engine counts failures per step (sync
+// timing, in memory only); Home names the step that failed during this start.
+
+/** Plain words for the sync steps a start can fail in. */
+const STEP_WORDS: Record<string, string> = {
+  validateServer: 'the server check',
+  fetchUTXO: 'the transparent check',
+  handleSaplingParams: 'the proving files',
+  updateSubtreeRoots: "the chain's tree data",
+  updateChainTip: 'the newest block',
+  download: 'the block download',
+  scan: 'the block check',
+  enhance: 'the transaction details',
+};
+
+/** Failures per step since `before` was taken: only the steps that failed again. */
+export function newFailures(
+  before: Record<string, number>,
+  now: Record<string, number>,
+): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const [step, count] of Object.entries(now)) {
+    const added = count - (before[step] ?? 0);
+    if (added > 0) out[step] = added;
+  }
+  return out;
+}
+
+/**
+ * The step this start keeps failing in, in plain words, or null when no step
+ * failed (then the server really did not answer).
+ */
+export function stalledStep(failures: Record<string, number>): string | null {
+  let worst: string | null = null;
+  let most = 0;
+  for (const [step, count] of Object.entries(failures)) {
+    if (count > most) {
+      most = count;
+      worst = step;
+    }
+  }
+  if (worst == null) return null;
+  return STEP_WORDS[worst] ?? 'one sync step';
+}
+
+/** What Home says when a start stalls. */
+export function stalledMessage(server: string, step: string | null): string {
+  return step == null
+    ? `The wallet server (${server}) is not answering. Zecky keeps trying; your Zcash is safe either way.`
+    : `The wallet server (${server}) answers, but ${step} does not finish. Zecky keeps trying; your Zcash is safe either way.`;
+}

@@ -8,6 +8,8 @@ import {
   View,
 } from 'react-native';
 import { Button } from '../components/Button';
+import { DevSyncPanel } from '../components/DevSyncPanel';
+import { useSyncTimingUnlocked } from '../lib/syncTimingUnlock';
 import { MilestoneRing, SheetCorner, SheetHeader } from '../components/lock';
 import { WALLET_ALIAS } from '../config';
 import { serverLabel, useServer } from '../lib/server';
@@ -115,6 +117,7 @@ export function SyncScreen({
   onClose,
 }: Props) {
   const colors = useColors();
+  const timingUnlocked = useSyncTimingUnlocked();
   const styles = useStyles();
   const server = useServer();
   const [overview, setOverview] = useState<ScanOverview | null>(null);
@@ -332,6 +335,7 @@ export function SyncScreen({
           <Text style={styles.quiet}>
             Kept on this iPhone only while Zecky is open.
           </Text>
+          {(__DEV__ || timingUnlocked) && <DevSyncPanel />}
         </ScrollView>
         <Button label="Done" variant="back" onPress={onClose} />
       </View>

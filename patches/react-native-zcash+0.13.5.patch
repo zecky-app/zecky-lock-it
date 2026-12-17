@@ -1,8 +1,8 @@
 diff --git a/node_modules/react-native-zcash/ios/RNZcash.m b/node_modules/react-native-zcash/ios/RNZcash.m
-index b8345ef..d4b4494 100644
+index b8345ef..84f2b01 100644
 --- a/node_modules/react-native-zcash/ios/RNZcash.m
 +++ b/node_modules/react-native-zcash/ios/RNZcash.m
-@@ -15,6 +15,20 @@ resolver:(RCTPromiseResolveBlock)resolve
+@@ -15,6 +15,28 @@ resolver:(RCTPromiseResolveBlock)resolve
  rejecter:(RCTPromiseRejectBlock)reject
  )
  
@@ -10,6 +10,14 @@ index b8345ef..d4b4494 100644
 +                 host:(NSString *)host
 +                 port:(NSInteger)port
 +                 overTor:(BOOL)overTor
++                 resolver:(RCTPromiseResolveBlock)resolve
++                 rejecter:(RCTPromiseRejectBlock)reject)
++
++RCT_EXTERN_METHOD(debugSyncTimings:(BOOL)reset
++                 resolver:(RCTPromiseResolveBlock)resolve
++                 rejecter:(RCTPromiseRejectBlock)reject)
++
++RCT_EXTERN_METHOD(debugFakeNu8:(BOOL)on
 +                 resolver:(RCTPromiseResolveBlock)resolve
 +                 rejecter:(RCTPromiseRejectBlock)reject)
 +
@@ -23,7 +31,7 @@ index b8345ef..d4b4494 100644
  RCT_EXTERN_METHOD(stop:(NSString *)alias
  resolver:(RCTPromiseResolveBlock)resolve
  rejecter:(RCTPromiseRejectBlock)reject
-@@ -31,6 +45,13 @@ resolver:(RCTPromiseResolveBlock)resolve
+@@ -31,6 +53,13 @@ resolver:(RCTPromiseResolveBlock)resolve
  rejecter:(RCTPromiseRejectBlock)reject
  )
  
@@ -37,7 +45,7 @@ index b8345ef..d4b4494 100644
  RCT_EXTERN_METHOD(proposeTransfer:(NSString *)alias
  :(NSString *)zatoshi
  :(NSString *)toAddress
-@@ -77,6 +98,66 @@ resolver:(RCTPromiseResolveBlock)resolve
+@@ -77,6 +106,66 @@ resolver:(RCTPromiseResolveBlock)resolve
  rejecter:(RCTPromiseRejectBlock)reject
  )
  
@@ -104,7 +112,7 @@ index b8345ef..d4b4494 100644
  RCT_EXTERN_METHOD(deriveUnifiedAddress:(NSString *)alias
  resolver:(RCTPromiseResolveBlock)resolve
  rejecter:(RCTPromiseRejectBlock)reject
-@@ -98,6 +179,28 @@ RCT_EXTERN_METHOD(ironwoodActivationHeight:(NSString *)networkName
+@@ -98,6 +187,28 @@ RCT_EXTERN_METHOD(ironwoodActivationHeight:(NSString *)networkName
    rejecter:(RCTPromiseRejectBlock)reject
  )
  
@@ -134,7 +142,7 @@ index b8345ef..d4b4494 100644
  RCT_EXTERN_METHOD(supportedEvents)
  
 diff --git a/node_modules/react-native-zcash/ios/RNZcash.swift b/node_modules/react-native-zcash/ios/RNZcash.swift
-index 825c463..d5b1b97 100644
+index 825c463..8dd8afe 100644
 --- a/node_modules/react-native-zcash/ios/RNZcash.swift
 +++ b/node_modules/react-native-zcash/ios/RNZcash.swift
 @@ -1,7 +1,11 @@
@@ -362,7 +370,7 @@ index 825c463..d5b1b97 100644
            wallet.accountUUID = accountUUID
            wallet.subscribe()
            await synchronizerStore.set(wallet, for: alias)
-@@ -144,6 +282,68 @@ class RNZcash: RCTEventEmitter {
+@@ -144,6 +282,92 @@ class RNZcash: RCTEventEmitter {
      }
    }
  
@@ -407,6 +415,30 @@ index 825c463..d5b1b97 100644
 +    }
 +  }
 +
++  /// Zecky: where the sync time goes (in memory only, never sent).
++  @objc func debugSyncTimings(
++    _ reset: Bool, resolver resolve: @escaping RCTPromiseResolveBlock,
++    rejecter reject: @escaping RCTPromiseRejectBlock
++  ) {
++    let snapshot = ZeckySyncTiming.shared.snapshot()
++    if reset { ZeckySyncTiming.shared.reset() }
++    resolve(snapshot)
++  }
++
++  /// Zecky (debug builds only): pretend the server reports NU8. False and
++  /// no effect in release.
++  @objc func debugFakeNu8(
++    _ on: Bool, resolver resolve: @escaping RCTPromiseResolveBlock,
++    rejecter reject: @escaping RCTPromiseRejectBlock
++  ) {
++    #if DEBUG
++    ZeckyNextUpgrade.shared.debugFakeNu8 = on
++    resolve(true)
++    #else
++    resolve(false)
++    #endif
++  }
++
 +  /// Zecky: back in the foreground, start the next sync now instead of on
 +  /// the 10 to 30 second timer. When a sync is running, the engine queues one
 +  /// more after it. Nothing else changes.
@@ -431,7 +463,7 @@ index 825c463..d5b1b97 100644
    @objc func stop(
      _ alias: String, resolver resolve: @escaping RCTPromiseResolveBlock,
      rejecter reject: @escaping RCTPromiseRejectBlock
-@@ -160,6 +360,40 @@ class RNZcash: RCTEventEmitter {
+@@ -160,6 +384,40 @@ class RNZcash: RCTEventEmitter {
      }
    }
  
@@ -472,7 +504,7 @@ index 825c463..d5b1b97 100644
    @objc func getLatestNetworkHeight(
      _ alias: String, resolver resolve: @escaping RCTPromiseResolveBlock,
      rejecter reject: @escaping RCTPromiseRejectBlock
-@@ -185,7 +419,7 @@ class RNZcash: RCTEventEmitter {
+@@ -185,7 +443,7 @@ class RNZcash: RCTEventEmitter {
    ) {
      Task {
        do {
@@ -481,7 +513,7 @@ index 825c463..d5b1b97 100644
          let lightwalletd: LightWalletService = LightWalletGRPCService(endpoint: endpoint)
          let height = try await lightwalletd.latestBlockHeight(mode: ServiceMode.direct)
          await lightwalletd.closeConnections()
-@@ -196,6 +430,49 @@ class RNZcash: RCTEventEmitter {
+@@ -196,6 +454,49 @@ class RNZcash: RCTEventEmitter {
      }
    }
  
@@ -531,7 +563,7 @@ index 825c463..d5b1b97 100644
    @objc func proposeTransfer(
      _ alias: String, _ zatoshi: String, _ toAddress: String, _ memo: String,
      resolver resolve: @escaping RCTPromiseResolveBlock,
-@@ -240,6 +517,10 @@ class RNZcash: RCTEventEmitter {
+@@ -240,6 +541,10 @@ class RNZcash: RCTEventEmitter {
            } else {
              reject("proposeTransferError", "Failed to propose transfer", error)
            }
@@ -542,7 +574,7 @@ index 825c463..d5b1b97 100644
          }
        } else {
          reject("ProposeTransferError", "Wallet does not exist", genericError)
-@@ -292,7 +573,11 @@ class RNZcash: RCTEventEmitter {
+@@ -292,7 +597,11 @@ class RNZcash: RCTEventEmitter {
        if let wallet = await synchronizerStore.get(alias) {
          do {
            let spendingKey = try deriveUnifiedSpendingKey(seed, wallet.synchronizer.network)
@@ -555,7 +587,7 @@ index 825c463..d5b1b97 100644
            let ffiProposal = try FfiProposal(serializedData: data)
            let proposal = Proposal(inner: ffiProposal)
  
-@@ -301,26 +586,112 @@ class RNZcash: RCTEventEmitter {
+@@ -301,26 +610,112 @@ class RNZcash: RCTEventEmitter {
            )
  
            var lastTxid = ""  // The last transfer is the most relevant to the user
@@ -642,9 +674,9 @@ index 825c463..d5b1b97 100644
 +              }
 +              undelivered = stillUndelivered
 +              if rejected != nil { break }
-             }
-           }
- 
++            }
++          }
++
 +          if !undelivered.isEmpty {
 +            let ids = undelivered.joined(separator: ",")
 +            if let rejected, !lastTxid.isEmpty {
@@ -657,10 +689,10 @@ index 825c463..d5b1b97 100644
 +              reject("SubmitRejected", "txids:\(ids) \(rejected)", genericError)
 +            } else {
 +              reject("SubmitPending", "txids:\(ids) detail:\(reason ?? "unknown")", genericError)
-+            }
+             }
 +            return
-+          }
-+
+           }
+ 
            resolve(lastTxid)
 +        } catch let error as ZcashError {
 +          // Zecky: pass the engine's own message on. It is redacted by the
@@ -678,7 +710,7 @@ index 825c463..d5b1b97 100644
          }
        } else {
          reject("createTransfer", "Wallet does not exist", genericError)
-@@ -391,8 +762,15 @@ class RNZcash: RCTEventEmitter {
+@@ -391,8 +786,15 @@ class RNZcash: RCTEventEmitter {
                userInfo: [NSLocalizedDescriptionKey: "No result returned"]
              )
            }
@@ -695,7 +727,7 @@ index 825c463..d5b1b97 100644
          }
        } else {
          reject("shieldFunds", "Wallet does not exist", genericError)
-@@ -631,6 +1009,222 @@ class RNZcash: RCTEventEmitter {
+@@ -631,6 +1033,222 @@ class RNZcash: RCTEventEmitter {
      }
    }
  
@@ -918,7 +950,7 @@ index 825c463..d5b1b97 100644
    @objc func deriveUnifiedAddress(
      _ alias: String, resolver resolve: @escaping RCTPromiseResolveBlock,
      rejecter reject: @escaping RCTPromiseRejectBlock
-@@ -882,12 +1476,16 @@ class WalletSynchronizer: NSObject {
+@@ -882,12 +1500,16 @@ class WalletSynchronizer: NSObject {
        isShielding: tx.isShielding,
        isExpired: tx.isExpiredUmined ?? false
      )
@@ -935,7 +967,7 @@ index 825c463..d5b1b97 100644
      if tx.isSentTransaction {
        let recipients = await self.synchronizer.getRecipients(for: tx)
        if recipients.count > 0 {
-@@ -998,3 +1596,293 @@ func generalStorageURLHelper(_ alias: String, _ network: ZcashNetwork) throws ->
+@@ -998,3 +1620,293 @@ func generalStorageURLHelper(_ alias: String, _ network: ZcashNetwork) throws ->
        isDirectory: true
      )
  }
@@ -1230,11 +1262,23 @@ index 825c463..d5b1b97 100644
 +  }
 +}
 diff --git a/node_modules/react-native-zcash/ios/ZCashLightClientKit/Block/Actions/ValidateServerAction.swift b/node_modules/react-native-zcash/ios/ZCashLightClientKit/Block/Actions/ValidateServerAction.swift
-index e6833ef..a03356c 100644
+index e6833ef..2b37db2 100644
 --- a/node_modules/react-native-zcash/ios/ZCashLightClientKit/Block/Actions/ValidateServerAction.swift
 +++ b/node_modules/react-native-zcash/ios/ZCashLightClientKit/Block/Actions/ValidateServerAction.swift
-@@ -52,8 +52,22 @@ extension ValidateServerAction: Action {
+@@ -47,13 +47,33 @@ extension ValidateServerAction: Action {
+         // check branch id
+         let localBranch = try rustBackend.consensusBranchIdFor(height: Int32(info.blockHeight))
+ 
+-        guard let remoteBranchID = ConsensusBranchID.fromString(info.consensusBranchID) else {
++        guard let reportedBranchID = ConsensusBranchID.fromString(info.consensusBranchID) else {
+             throw ZcashError.compactBlockProcessorConsensusBranchID
          }
++        var remoteBranchID = reportedBranchID
++        #if DEBUG
++        // Zecky (debug builds only): pretend the server reports NU8, to see
++        // the safety net work. Switched on the Sync page; never in release.
++        if ZeckyNextUpgrade.shared.debugFakeNu8 { remoteBranchID = ZeckyNextUpgrade.nu8BranchID }
++        #endif
  
          guard remoteBranchID == localBranch else {
 +            // Zecky (NU8 safety net, 7 Dec 2026): after the NU8 upgrade the
@@ -1256,7 +1300,7 @@ index e6833ef..a03356c 100644
  
          await context.update(state: .fetchUTXO)
          return context
-@@ -61,3 +75,25 @@ extension ValidateServerAction: Action {
+@@ -61,3 +81,34 @@ extension ValidateServerAction: Action {
  
      func stop() async { }
  }
@@ -1281,7 +1325,146 @@ index e6833ef..a03356c 100644
 +        lock.lock(); defer { lock.unlock() }
 +        return branch
 +    }
++
++    #if DEBUG
++    private var fake = false
++    /// Debug builds only: the server check treats the server as reporting NU8.
++    var debugFakeNu8: Bool {
++        get { lock.lock(); defer { lock.unlock() }; return fake }
++        set { lock.lock(); defer { lock.unlock() }; fake = newValue }
++    }
++    #endif
 +}
+diff --git a/node_modules/react-native-zcash/ios/ZCashLightClientKit/Block/CompactBlockProcessor.swift b/node_modules/react-native-zcash/ios/ZCashLightClientKit/Block/CompactBlockProcessor.swift
+index a1a79a9..d53e1f7 100644
+--- a/node_modules/react-native-zcash/ios/ZCashLightClientKit/Block/CompactBlockProcessor.swift
++++ b/node_modules/react-native-zcash/ios/ZCashLightClientKit/Block/CompactBlockProcessor.swift
+@@ -604,6 +604,9 @@ extension CompactBlockProcessor {
+                 // Update state to the first state in state machine that can be handled by action.
+                 await context.update(state: .migrateLegacyCacheDB)
+                 await syncStarted()
++                ZeckySyncTiming.shared.runStarted(
++                    height: (try? await rustBackend.fullyScannedHeight()) ?? 0
++                )
+ 
+                 if backoffTimer == nil {
+                     await setTimer()
+@@ -617,6 +620,9 @@ extension CompactBlockProcessor {
+             guard let action = actions[state] else {
+                 // Side effect of calling stop is to delete last used download stream. To be sure that it doesn't keep any data in memory.
+                 await stopAllActions()
++                ZeckySyncTiming.shared.runFinished(
++                    height: (try? await rustBackend.fullyScannedHeight()) ?? 0
++                )
+                 if await syncFinished() {
+                     await resetContext()
+                     continue
+@@ -630,6 +636,8 @@ extension CompactBlockProcessor {
+ 
+                 // Execute action.
+                 metrics.actionStart(state)
++                let zeckyActionStart = Date()
++                defer { ZeckySyncTiming.shared.action("\(state)", Date().timeIntervalSince(zeckyActionStart)) }
+                 context = try await action.run(with: context) { [weak self] event in
+                     await self?.send(event: event)
+                     if let progressChanged = await self?.compactBlockProgress.hasProgressUpdated(event), progressChanged {
+@@ -646,6 +654,7 @@ extension CompactBlockProcessor {
+                 // Side effect of calling stop is to delete last used download stream. To be sure that it doesn't keep any data in memory.
+                 await stopAllActions()
+                 logger.error("Sync failed with error: \(error)")
++                ZeckySyncTiming.shared.failure("\(state)")
+ 
+                 // catching the service errors
+                 let serviceError: Bool
+@@ -986,3 +995,68 @@ extension CompactBlockProcessor {
+         }
+     }
+ }
++
++/// Zecky: where the time of a sync goes, per step of the sync loop, and how
++/// many blocks each run checked. In memory only, never stored or sent; shown
++/// on the Sync page after five taps on the version in Settings › About.
++final class ZeckySyncTiming {
++    static let shared = ZeckySyncTiming()
++    private let lock = NSLock()
++    private var started = Date()
++    private var steps: [String: (seconds: Double, count: Int)] = [:]
++    private var failures: [String: Int] = [:]
++    private var runs: [[String: Any]] = []
++    private var current: (at: Date, height: Int)?
++
++    func action(_ name: String, _ seconds: Double) {
++        lock.lock(); defer { lock.unlock() }
++        let old = steps[name] ?? (0, 0)
++        steps[name] = (old.seconds + seconds, old.count + 1)
++    }
++
++    func failure(_ name: String) {
++        lock.lock(); defer { lock.unlock() }
++        failures[name, default: 0] += 1
++    }
++
++    func runStarted(height: Int) {
++        lock.lock(); defer { lock.unlock() }
++        current = (Date(), height)
++    }
++
++    func runFinished(height: Int) {
++        lock.lock(); defer { lock.unlock() }
++        guard let run = current else { return }
++        current = nil
++        runs.append([
++            "startedAfter": run.at.timeIntervalSince(started),
++            "seconds": Date().timeIntervalSince(run.at),
++            "from": run.height,
++            "to": height,
++        ])
++        if runs.count > 10 { runs.removeFirst(runs.count - 10) }
++    }
++
++    func snapshot() -> [String: Any] {
++        lock.lock(); defer { lock.unlock() }
++        var stepList: [[String: Any]] = []
++        for (name, value) in steps {
++            stepList.append(["name": name, "seconds": value.seconds, "count": value.count])
++        }
++        return [
++            "since": Date().timeIntervalSince(started),
++            "steps": stepList,
++            "failures": failures,
++            "runs": runs,
++        ]
++    }
++
++    func reset() {
++        lock.lock(); defer { lock.unlock() }
++        started = Date()
++        steps = [:]
++        failures = [:]
++        runs = []
++        current = nil
++    }
++}
+diff --git a/node_modules/react-native-zcash/ios/ZCashLightClientKit/Block/Download/BlockDownloader.swift b/node_modules/react-native-zcash/ios/ZCashLightClientKit/Block/Download/BlockDownloader.swift
+index e8d4bfa..6aad231 100644
+--- a/node_modules/react-native-zcash/ios/ZCashLightClientKit/Block/Download/BlockDownloader.swift
++++ b/node_modules/react-native-zcash/ios/ZCashLightClientKit/Block/Download/BlockDownloader.swift
+@@ -131,7 +131,14 @@ actor BlockDownloaderImpl {
+             } else {
+                 // In case that limit is larger than Constants.rebuildStreamAfterBatchesCount * batchSize we need to set upper bound of the range like
+                 // this. This is not normal operational mode but something can request to download whole sync range at one go for example.
+-                let streamRange = range.lowerBound...max(downloadToHeight, range.lowerBound + maxAmountBlocksDownloadedByStream)
++                // Zecky (as zecky-engine 444e384): never ask past the sync
++                // range's end. Asking up to 300 blocks past the tip to reuse one
++                // stream is refused by Ztreamer servers ("range exceeds compact
++                // tip"), and the wallet then stalls at the tip.
++                let streamRange = range.lowerBound...min(
++                    max(downloadToHeight, range.lowerBound + maxAmountBlocksDownloadedByStream),
++                    max(syncRange.upperBound, range.upperBound)
++                )
+                 logger.debug("Creating new stream for range \(streamRange.lowerBound)...\(streamRange.upperBound)")
+ 
+                 downloadStreamCreatedAtRange = streamRange
 diff --git a/node_modules/react-native-zcash/ios/ZCashLightClientKit/Initializer.swift b/node_modules/react-native-zcash/ios/ZCashLightClientKit/Initializer.swift
 index 896ea11..6fa01a9 100644
 --- a/node_modules/react-native-zcash/ios/ZCashLightClientKit/Initializer.swift
@@ -1341,6 +1524,21 @@ index 896ea11..6fa01a9 100644
 +func zeckyScanStartKey(_ alias: ZcashSynchronizerAlias) -> String {
 +    "zecky.scanStart.\(alias.description)"
 +}
+diff --git a/node_modules/react-native-zcash/ios/ZCashLightClientKit/Model/ScanRange.swift b/node_modules/react-native-zcash/ios/ZCashLightClientKit/Model/ScanRange.swift
+index 8368769..8e319c4 100644
+--- a/node_modules/react-native-zcash/ios/ZCashLightClientKit/Model/ScanRange.swift
++++ b/node_modules/react-native-zcash/ios/ZCashLightClientKit/Model/ScanRange.swift
+@@ -15,6 +15,10 @@ struct ScanRange {
+         case openAdjacent = 30
+         case foundNote = 40
+         case chainTip = 50
++        /// Zecky (NU8 engine, zcash_client_sqlite 0.24): queued ranges in the chain-tip
++        /// pruning window that keep the wallet's anchor, scanned before everything but
++        /// `verify`. The engine reports 55; without this case `init` stops the app.
++        case anchor = 55
+         case verify = 60
+         
+         init(_ value: UInt8) {
 diff --git a/node_modules/react-native-zcash/ios/ZCashLightClientKit/Modules/Service/LightWalletService.swift b/node_modules/react-native-zcash/ios/ZCashLightClientKit/Modules/Service/LightWalletService.swift
 index 0355f92..f3643ac 100644
 --- a/node_modules/react-native-zcash/ios/ZCashLightClientKit/Modules/Service/LightWalletService.swift

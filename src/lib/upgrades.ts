@@ -2,12 +2,17 @@
 //
 // NU7 (Nov 2026, block 3,543,405): blocks every 25 seconds instead of 75,
 // and transactions must carry NU7's stamp (consensus branch ID). The Zecky
-// engine (zecky-app/zecky-engine v4.0.0-zecky.3, installed by
-// scripts/fetch-engine.sh) is built on the NU7 releases of the official
-// Zcash core, so it builds NU7 transactions. The pause below only applies
+// engine (zecky-app/zecky-engine v4.0.0-zecky.6, installed by
+// scripts/fetch-engine.sh) is built on the NU8 releases of the official
+// Zcash core, so it builds NU7 and NU8 transactions. The pause below only applies
 // when ENGINE_KNOWS_NU7 is false, for an engine that does not know NU7.
 
 export const NU7_HEIGHT = 3_543_405;
+
+// NU8 (Dec 2026, block 3,685,000, ZIP 280): Zcash's first post-quantum step
+// (post-quantum transparent addresses, v7 transactions, Sapling deposits
+// frozen). The engine (zecky.6) knows it from zcash_protocol 0.12.1.
+export const NU8_HEIGHT = 3_685_000;
 export const ENGINE_KNOWS_NU7 = true;
 
 /**

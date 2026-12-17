@@ -60,7 +60,10 @@ test('release refuses before the phrase is read when behind', async () => {
 
 test('after NU8 without an update, sending and locking in wait, calmly', () => {
   expect(upgradeAhead('send')).toBe(
-    'The Zcash network has upgraded (NU8). Sending waits for a Zecky update. Your Zcash is safe and receiving keeps working. Nothing was sent.',
+    'The Zcash network upgrades to NU8. Sending waits for a Zecky update. Your Zcash is safe and receiving keeps working. Nothing was sent.',
+  );
+  expect(upgradeAhead('send', 3_800_000)).toBe(
+    'The Zcash network upgrades to NU8 at block 3,800,000. Sending waits for a Zecky update. Your Zcash is safe and receiving keeps working. Nothing was sent.',
   );
   expect(upgradeAhead('lockIn')).toContain('Nothing was locked in.');
 });

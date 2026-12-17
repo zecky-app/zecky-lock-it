@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { tapVersion } from '../lib/syncTimingUnlock';
 import * as Keychain from 'react-native-keychain';
 import {
   AppState,
@@ -33,7 +34,8 @@ import {
   TERMS_URL,
 } from '../config';
 import { about } from '../lib/about';
-import { NU7_HEIGHT, blockSeconds } from '../lib/upgrades';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
+import { NU7_HEIGHT, NU8_HEIGHT, blockSeconds } from '../lib/upgrades';
 import { recommendedIosUpdate } from '../lib/iosVersion';
 import {
   clearPin,
@@ -216,7 +218,7 @@ const SUBTITLES: Record<Page, string> = {
 
 /** How fast blocks come, and when NU7 arrives while it is still ahead. */
 function chainLine(height: number): string {
-  if (height >= NU7_HEIGHT) return 'A block every 25 seconds, since NU7';
+  if (height >= NU7_HEIGHT) return 'A block every 25 seconds';
   const minutes = Math.round(
     ((NU7_HEIGHT - height) * blockSeconds(height)) / 60,
   );
@@ -225,6 +227,57 @@ function chainLine(height: number): string {
       ? `about ${Math.max(1, minutes)} minutes`
       : `about ${Math.round(minutes / 60)} hours`;
   return `A block every 75 seconds · NU7 in ${when}`;
+}
+
+/** The network upgrade the chain is on, when it is one worth naming. */
+export function upgradeLine(height: number): string | null {
+  return height >= NU8_HEIGHT ? "NU8 · Zcash's first post-quantum step" : null;
+}
+
+/** A gold gradient frame around a card: calm, no motion. */
+function GoldFrame(props: { children: React.ReactNode; style?: object }) {
+  const colors = useColors();
+  const [size, setSize] = useState({ w: 0, h: 0 });
+  return (
+    <View
+      style={props.style}
+      onLayout={e =>
+        setSize({
+          w: e.nativeEvent.layout.width,
+          h: e.nativeEvent.layout.height,
+        })
+      }
+    >
+      {size.w > 0 && (
+        <Svg
+          width={size.w}
+          height={size.h}
+          style={StyleSheet.absoluteFill}
+          pointerEvents="none"
+        >
+          <Defs>
+            <LinearGradient id="goldFrame" x1="0" y1="0" x2="1" y2="1">
+              <Stop offset="0" stopColor="#F3DDA4" />
+              <Stop offset="0.5" stopColor={colors.gold} />
+              <Stop offset="1" stopColor="#7A5A22" />
+            </LinearGradient>
+          </Defs>
+          <Rect
+            x={0.75}
+            y={0.75}
+            width={size.w - 1.5}
+            height={size.h - 1.5}
+            rx={16}
+            ry={16}
+            fill="none"
+            stroke="url(#goldFrame)"
+            strokeWidth={1.5}
+          />
+        </Svg>
+      )}
+      {props.children}
+    </View>
+  );
 }
 
 function MenuRow(props: {
@@ -714,19 +767,24 @@ export function SettingsScreen({
 
             {page === 'menu' && (
               <>
-                <View style={[styles.card, styles.chain]}>
+                <GoldFrame style={[styles.card, styles.chain]}>
                   <Text style={styles.chainLabel}>ZCASH NETWORK</Text>
                   <Text style={styles.chainBlock}>
                     {networkHeight > 0
                       ? `Block ${networkHeight.toLocaleString('en-US')}`
                       : 'Catching up…'}
                   </Text>
+                  {upgradeLine(networkHeight) != null && (
+                    <Text style={styles.chainUpgrade}>
+                      {upgradeLine(networkHeight)}
+                    </Text>
+                  )}
                   {networkHeight > 0 && (
                     <Text style={styles.chainSub}>
                       {chainLine(networkHeight)}
                     </Text>
                   )}
-                </View>
+                </GoldFrame>
                 <View style={styles.card}>
                   <MenuRow
                     icon="globe"
@@ -783,10 +841,13 @@ export function SettingsScreen({
             {page === 'about' && (
               <>
                 <View style={styles.card}>
-                  <Line
-                    label="Zecky Lock it"
-                    value={`Version ${about.appVersion}`}
-                  />
+                  {/* Five taps show the sync timing on the Sync page. */}
+                  <Pressable onPress={() => tapVersion()} accessible={false}>
+                    <Line
+                      label="Zecky Lock it"
+                      value={`Version ${about.appVersion}`}
+                    />
+                  </Pressable>
                   <Line label="Zcash engine" value={about.engine} />
                   <Line
                     label="Wallet birthday"
@@ -1772,7 +1833,19 @@ const useStyles = makeStyles(colors => ({
     shadowRadius: 12,
     shadowOffset: { width: 0, height: 0 },
   },
-  chain: { alignItems: 'center', paddingVertical: space.md, marginTop: 0 },
+  chain: {
+    alignItems: 'center',
+    paddingVertical: space.md,
+    marginTop: 0,
+    borderWidth: 0,
+  },
+  chainUpgrade: {
+    fontFamily: fonts.sansMedium,
+    fontSize: 13,
+    color: colors.gold,
+    marginTop: 4,
+    textAlign: 'center',
+  },
   chainLabel: {
     fontFamily: fonts.sansSemiBold,
     fontSize: 10,

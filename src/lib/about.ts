@@ -9,10 +9,10 @@ const rn = Platform.constants.reactNativeVersion;
  * in the Xcode project by __tests__/version.test.ts (audit G2: without it,
  * builds of one version could not be told apart on the phone).
  */
-export const APP_BUILD = 27;
+export const APP_BUILD = 28;
 
 /** The Zecky engine release in this build; scripts/fetch-engine.sh installs it. */
-export const ENGINE_RELEASE = 'v4.0.0-zecky.3';
+export const ENGINE_RELEASE = 'v4.0.0-zecky.6';
 
 export const about = {
   appVersion: `${app.version} (${APP_BUILD})`,
